@@ -1,0 +1,14 @@
+import React from 'react';
+import { cn } from '@/lib/utils';
+
+export interface {{ComponentName}}Props {
+  children?: React.ReactNode;
+}
+
+export function {{ComponentName}}({ children }: {{ComponentName}}Props) {
+  return (
+    <div className={cn("{{kebabName}}", "some-base-classes")}>
+      {children}
+    </div>
+  );
+}

@@ -1,0 +1,12 @@
+import { z } from 'zod';
+
+export const {{Name}}RequestSchema = z.object({
+  // Define request schema here
+});
+
+export const {{Name}}ResponseSchema = z.object({
+  // Define response schema here
+});
+
+export type {{Name}}Request = z.infer<typeof {{Name}}RequestSchema>;
+export type {{Name}}Response = z.infer<typeof {{Name}}ResponseSchema>;
