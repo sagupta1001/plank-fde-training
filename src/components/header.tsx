@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
 
 export function Header() {
   return (
@@ -11,14 +10,12 @@ export function Header() {
         WorkBot
       </Link>
       <nav>
-        <Button
-          variant="ghost"
-          className="hover:text-zinc-950 dark:hover:text-zinc-50"
+        <Link
+          href="/settings"
+          className="text-sm font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
         >
-          <Link href="/settings" className="hover:text-inherit">
-            Settings
-          </Link>
-        </Button>
+          Settings
+        </Link>
       </nav>
     </header>
   );
