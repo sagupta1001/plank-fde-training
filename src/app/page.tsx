@@ -1,6 +1,33 @@
 import Link from 'next/link';
 import { Header } from '@/components/header';
 
+export const metadata = {
+  title: 'WorkBot | AI Assistant & Workflow Engine',
+  description:
+    'WorkBot is an AI assistant and workflow engine that helps operations, finance, and support teams work with company knowledge, policies, and business processes. It connects people with information and business systems through conversational interfaces.',
+  openGraph: {
+    title: 'WorkBot',
+    description:
+      'WorkBot is an AI assistant and workflow engine that helps operations, finance, and support teams work with company knowledge, policies, and business processes.',
+    url: 'https://example.com', // Update with your production domain
+    images: [
+      {
+        url: 'https://example.com/og-image.jpg', // Update with actual image
+        alt: 'WorkBot Logo',
+        width: 1200,
+        height: 630,
+      },
+    ],
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'WorkBot',
+    description:
+      'WorkBot is an AI assistant and workflow engine that helps operations, finance, and support teams work with company knowledge, policies, and business processes.',
+  },
+};
+
 export default function Home() {
   return (
     <div className="flex flex-col min-h-screen bg-white dark:bg-black">
