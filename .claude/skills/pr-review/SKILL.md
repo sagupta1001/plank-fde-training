@@ -1,8 +1,9 @@
 ---
 name: pr-review
 description: Reviews a pull request or the current branch with three subagents. Use when asked to review a PR or a diff.
-argument-hint: "[pr-number]"
+argument-hint: '[pr-number]'
 ---
+
 PR number: $ARGUMENTS
 
 1. Choose the diff command:

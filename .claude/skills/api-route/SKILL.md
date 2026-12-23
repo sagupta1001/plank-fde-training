@@ -4,9 +4,11 @@ description: Generates Zod-validated Next.js API route (types, route, test).
 ---
 
 ## Invocation
+
 `/api-route <name> [methods]`
 
 ## Logic
+
 1. **Prepare**:
    - `Name` = Argument (e.g., "User")
    - `name` = Argument (e.g., "user")
