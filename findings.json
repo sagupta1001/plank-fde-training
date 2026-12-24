@@ -1,0 +1,37 @@
+[
+  {
+    "file": "src/lib/requests.ts",
+    "line": 25,
+    "summary": "Incorrect argument type for createRequest. The current type makes 'team' and 'priority' mandatory, preventing the use of Zod defaults and causing type errors in tests. Fix: Update the type to make 'team' and 'priority' optional.",
+    "failure_scenario": "The application fails to compile (pnpm run type:check) and tests fail to run because the caller is forced to provide 'team' and 'priority' even when defaults are desired.",
+    "severity": "important"
+  },
+  {
+    "file": "src/lib/requests.ts",
+    "line": 18,
+    "summary": "Unsafe use of 'any' for global storage. Bypassing type safety for globalThis can lead to runtime errors if the structure of the requests list is altered unexpectedly. Fix: Use a proper type for the global storage.",
+    "failure_scenario": "If the structure of the request objects changes or the key is misused, the compiler will not catch the error, potentially leading to runtime issues.",
+    "severity": "nit"
+  },
+  {
+    "file": "src/lib/requests.ts",
+    "line": 30,
+    "summary": "Hardcoded status 'Open' in createRequest. The current implementation does not allow creating a request with a 'Closed' status. Fix: Make status an optional parameter in createRequest, or allow it to be passed in the input.",
+    "failure_scenario": "A user wants to create a request that is initially closed (e.g., from an import) but cannot do so.",
+    "severity": "nit"
+  },
+  {
+    "file": "src/lib/requests.ts",
+    "line": 37,
+    "summary": "Shallow copy in listRequests. The function returns a shallow copy of the requests array, meaning modifications to request objects outside the library will affect the stored requests. Fix: Deep clone or freeze returned objects.",
+    "failure_scenario": "A caller modifies a request object retrieved from listRequests, inadvertently changing the state in the global storage.",
+    "severity": "nit"
+  },
+  {
+    "file": "src/lib/requests.ts",
+    "line": 15,
+    "summary": "Magic string for global storage key. Using a hardcoded string key ('__requests__') is susceptible to collisions. Fix: Ensure the key is unique or use a more robust way to manage global state.",
+    "failure_scenario": "If another part of the application uses the same global key, it will overwrite or access the requests list, causing data loss or unexpected behavior.",
+    "severity": "nit"
+  }
+]
