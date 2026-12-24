@@ -9,7 +9,13 @@ export function Header() {
       >
         WorkBot
       </Link>
-      <nav>
+      <nav className="flex items-center gap-6">
+        <Link
+          href="/requests"
+          className="text-sm font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
+        >
+          Requests
+        </Link>
         <Link
           href="/settings"
           className="text-sm font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
