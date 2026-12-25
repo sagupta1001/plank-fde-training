@@ -1,19 +1,56 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { config } from '@/lib/config';
 
-export default function AdminSettingsPage() {
+export const metadata = {
+  title: 'WorkBot | Settings',
+  description:
+    'View and update your application settings for the WorkBot AI assistant.',
+  openGraph: {
+    title: 'WorkBot Settings',
+    description:
+      'View and update your application settings for the WorkBot AI assistant.',
+    url: 'https://example.com/settings',
+    images: [
+      {
+        url: 'https://example.com/og-image.jpg',
+        alt: 'WorkBot Settings',
+        width: 1200,
+        height: 630,
+      },
+    ],
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'WorkBot Settings',
+    description:
+      'View and update your application settings for the WorkBot AI assistant.',
+  },
+};
+
+export default function SettingsPage() {
   return (
     <div>
-      <h1 className="text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50 mb-8">
-        Settings
-      </h1>
-      <Card>
+      <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>Admin Settings</CardTitle>
+          <CardTitle>Application Settings</CardTitle>
         </CardHeader>
-        <CardContent>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Admin settings configuration goes here.
-          </p>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-zinc-900 dark:text-zinc-100">
+              Environment:
+            </span>
+            <Badge variant="outline">{config.environment}</Badge>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-zinc-900 dark:text-zinc-100">
+              Commit SHA:
+            </span>
+            <code className="rounded bg-zinc-100 px-2 py-1 font-mono text-sm dark:bg-zinc-800">
+              {config.commit}
+            </code>
+          </div>
         </CardContent>
       </Card>
     </div>
