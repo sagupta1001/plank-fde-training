@@ -6,7 +6,8 @@ export const RequestSchema = z.object({
   details: z.string().trim().min(1),
   team: z.string().default('General'),
   priority: z.enum(['Low', 'Medium', 'High']).default('Medium'),
-  status: z.enum(['Open', 'Closed']).default('Open'),
+  status: z.enum(['Open', 'In Progress', 'Done']).default('Open'),
+  createdAt: z.string().default(() => new Date().toISOString()),
 });
 
 export type WorkRequest = z.infer<typeof RequestSchema>;
