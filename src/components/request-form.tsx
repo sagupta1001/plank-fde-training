@@ -34,7 +34,7 @@ export function RequestForm({
   defaultPriority,
 }: RequestFormProps) {
   const [state, action, pending] = useActionState(submitRequest, null);
-  const errors = state?.fieldErrors;
+  const errors = state?.errors;
   // React resets the form after each submission, so restore what was entered.
   const values = state?.values;
 

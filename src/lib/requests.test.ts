@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRequest, listRequests, listNewestRequests } from './requests';
 
 describe('requests', () => {
-  it('should create and list requests', () => {
+  it('should create and list requests', async () => {
     const request = createRequest({
       title: '  New Request  ',
       details: '  Some details  ',
@@ -17,7 +17,7 @@ describe('requests', () => {
     expect(request.status).toBe('Open');
     expect(request.id).toBeDefined();
 
-    const requests = listRequests();
+    const requests = await listRequests();
     expect(requests).toContainEqual(request);
   });
 
@@ -42,11 +42,11 @@ describe('requests', () => {
 });
 
 describe('listNewestRequests', () => {
-  it('returns the most recently created request first', () => {
+  it('returns the most recently created request first', async () => {
     const older = createRequest({ title: 'Older', details: 'x' });
     const newer = createRequest({ title: 'Newer', details: 'x' });
 
-    const ids = listNewestRequests().map((r) => r.id);
+    const ids = (await listNewestRequests()).map((r) => r.id);
     expect(ids.slice(0, 2)).toEqual([newer.id, older.id]);
   });
 });

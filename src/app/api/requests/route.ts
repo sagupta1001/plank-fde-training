@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
-import { listRequests, createRequest } from '@/lib/requests';
+import {
+  CreateRequestInputSchema,
+  createRequest,
+  listRequests,
+} from '@/lib/requests';
 import {
   RequestsResponseSchema,
   CreateRequestResponseSchema,
-  CreateRequestInputSchema,
   ErrorResponseSchema,
   type CreateRequestResponse,
 } from './types';
@@ -16,7 +19,7 @@ function jsonError(error: string, status: number, issues?: ZodIssue[]) {
 }
 
 export async function GET() {
-  const requests = listRequests();
+  const requests = await listRequests();
   const validation = RequestsResponseSchema.safeParse({ requests });
 
   if (!validation.success) {

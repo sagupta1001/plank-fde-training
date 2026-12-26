@@ -1,14 +1,19 @@
 'use server';
 
-import { createRequest, type WorkRequest } from '@/lib/requests';
 import { redirect } from 'next/navigation';
-import { z, ZodError } from 'zod';
+import { z } from 'zod';
+import {
+  CreateRequestInputSchema,
+  createRequest,
+  type CreateRequestInput,
+} from '@/lib/requests';
 
 export type ActionState = {
+  /** A failure that isn't tied to one field. */
   error?: string;
-  fieldErrors?: Partial<Record<keyof WorkRequest, string[]>>;
+  errors?: Partial<Record<keyof CreateRequestInput, string[]>>;
   /** What the person entered, so the form can keep it after an error. */
-  values?: Record<'title' | 'details' | 'team' | 'priority', string>;
+  values: Record<keyof CreateRequestInput, string>;
 } | null;
 
 export async function submitRequest(
@@ -23,21 +28,14 @@ export async function submitRequest(
     priority: read('priority'),
   };
 
+  const result = CreateRequestInputSchema.safeParse(values);
+  if (!result.success) {
+    return { values, errors: z.flattenError(result.error).fieldErrors };
+  }
+
   try {
-    createRequest({
-      title: values.title,
-      details: values.details,
-      team: values.team || undefined,
-      priority: (values.priority || undefined) as
-        WorkRequest['priority'] | undefined,
-    });
+    createRequest(result.data);
   } catch (e: unknown) {
-    if (e instanceof ZodError) {
-      return {
-        values,
-        fieldErrors: z.flattenError(e as ZodError<WorkRequest>).fieldErrors,
-      };
-    }
     return {
       values,
       error:

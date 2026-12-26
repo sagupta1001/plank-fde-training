@@ -1,6 +1,5 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { connection } from 'next/server';
 import { PageTitle } from '@/components/page-title';
 import { RequestsTable } from '@/components/requests-table';
 import { buttonVariants } from '@/components/ui/button';
@@ -10,9 +9,7 @@ import { listNewestRequests, RequestSchema } from '@/lib/requests';
 const statuses = RequestSchema.shape.status.unwrap().options;
 
 async function OverviewContent() {
-  // Read requests per visit; otherwise the counts are frozen at build time.
-  await connection();
-  const requests = listNewestRequests();
+  const requests = await listNewestRequests();
 
   return (
     <>

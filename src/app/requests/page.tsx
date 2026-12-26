@@ -1,6 +1,5 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { connection } from 'next/server';
 import { Container } from '@/components/container';
 import { PageTitle } from '@/components/page-title';
 import { RequestsTable } from '@/components/requests-table';
@@ -8,9 +7,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { listNewestRequests } from '@/lib/requests';
 
 async function RequestsList() {
-  // Read requests per visit; otherwise the list is frozen at build time.
-  await connection();
-  return <RequestsTable requests={listNewestRequests()} />;
+  return <RequestsTable requests={await listNewestRequests()} />;
 }
 
 export default function RequestsPage() {

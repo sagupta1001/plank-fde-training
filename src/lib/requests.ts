@@ -1,3 +1,4 @@
+import { io } from 'next/cache';
 import { z } from 'zod';
 
 export const TEAMS = ['operations', 'finance', 'support'] as const;
@@ -13,6 +14,18 @@ export const RequestSchema = z.object({
 });
 
 export type WorkRequest = z.infer<typeof RequestSchema>;
+
+/** The fields a person can submit, through the form or the API. */
+export const CreateRequestInputSchema = RequestSchema.omit({
+  id: true,
+  status: true,
+  createdAt: true,
+}).partial({
+  team: true,
+  priority: true,
+});
+
+export type CreateRequestInput = z.infer<typeof CreateRequestInputSchema>;
 
 /** Display names for the stored priorities. The API keeps the stored values. */
 export const PRIORITY_LABELS: Record<WorkRequest['priority'], string> = {
@@ -49,13 +62,16 @@ export function createRequest(
   return Object.freeze(request);
 }
 
-export function listRequests(): WorkRequest[] {
+export async function listRequests(): Promise<WorkRequest[]> {
+  // Keeps the list out of the prerendered page, so it is read on each request.
+  await io();
   return getRequests().map((r) => Object.freeze({ ...r }));
 }
 
-export function listNewestRequests(): WorkRequest[] {
+export async function listNewestRequests(): Promise<WorkRequest[]> {
   // Reversing first keeps later insertions ahead when timestamps are equal.
-  return listRequests()
+  const requests = await listRequests();
+  return requests
     .reverse()
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }

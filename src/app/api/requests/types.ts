@@ -1,16 +1,6 @@
 import { z } from 'zod';
 import { RequestSchema } from '@/lib/requests';
 
-export const CreateRequestInputSchema = RequestSchema.omit({
-  id: true,
-  status: true,
-}).partial({
-  team: true,
-  priority: true,
-});
-
-export type CreateRequestInput = z.infer<typeof CreateRequestInputSchema>;
-
 export const RequestsResponseSchema = z.object({
   requests: z.array(RequestSchema),
 });

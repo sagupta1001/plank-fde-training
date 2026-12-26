@@ -59,7 +59,8 @@ describe('RequestForm', () => {
 
   it('attaches a field error to its own field', async () => {
     vi.mocked(submitRequest).mockResolvedValue({
-      fieldErrors: { title: ['Title is required'] },
+      errors: { title: ['Title is required'] },
+      values: { title: '', details: '', team: 'operations', priority: 'Low' },
     });
     renderForm();
     submit();
