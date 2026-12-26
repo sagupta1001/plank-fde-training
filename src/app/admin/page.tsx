@@ -1,4 +1,6 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
+import { connection } from 'next/server';
 import { PageTitle } from '@/components/page-title';
 import { RequestsTable } from '@/components/requests-table';
 import { buttonVariants } from '@/components/ui/button';
@@ -7,13 +9,13 @@ import { listNewestRequests, RequestSchema } from '@/lib/requests';
 
 const statuses = RequestSchema.shape.status.unwrap().options;
 
-export default function AdminOverviewPage() {
+async function OverviewContent() {
+  // Read requests per visit; otherwise the counts are frozen at build time.
+  await connection();
   const requests = listNewestRequests();
 
   return (
     <>
-      <PageTitle>Overview</PageTitle>
-
       <div className="mt-8 grid gap-4 sm:grid-cols-3">
         {statuses.map((status) => (
           <Card key={status}>
@@ -39,6 +41,23 @@ export default function AdminOverviewPage() {
         </Link>
       </div>
       <RequestsTable requests={requests.slice(0, 5)} />
+    </>
+  );
+}
+
+export default function AdminOverviewPage() {
+  return (
+    <>
+      <PageTitle>Overview</PageTitle>
+      <Suspense
+        fallback={
+          <p className="mt-8 text-sm text-muted-foreground">
+            Loading overview...
+          </p>
+        }
+      >
+        <OverviewContent />
+      </Suspense>
     </>
   );
 }
