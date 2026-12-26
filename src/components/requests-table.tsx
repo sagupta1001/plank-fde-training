@@ -24,7 +24,11 @@ const statusVariants = {
   Done: 'outline',
 } as const;
 
-export function RequestsTable({ requests }: { requests: WorkRequest[] }) {
+export interface RequestsTableProps {
+  requests: WorkRequest[];
+}
+
+export function RequestsTable({ requests }: RequestsTableProps) {
   if (requests.length === 0) {
     return (
       <div className="rounded-xl border py-12 text-center">
