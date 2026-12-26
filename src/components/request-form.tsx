@@ -22,15 +22,17 @@ function FieldError({ id, errors }: { id: string; errors?: string[] }) {
   );
 }
 
+export interface RequestFormProps {
+  teams: readonly string[];
+  priorities: Option[];
+  defaultPriority: string;
+}
+
 export function RequestForm({
   teams,
   priorities,
   defaultPriority,
-}: {
-  teams: readonly string[];
-  priorities: Option[];
-  defaultPriority: string;
-}) {
+}: RequestFormProps) {
   const [state, action, pending] = useActionState(submitRequest, null);
   const errors = state?.fieldErrors;
 
