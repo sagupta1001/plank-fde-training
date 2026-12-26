@@ -78,4 +78,26 @@ describe('RequestForm', () => {
       'aria-invalid'
     );
   });
+
+  it('keeps what was entered after an error', async () => {
+    vi.mocked(submitRequest).mockResolvedValue({
+      error: 'Failed to create request',
+      values: {
+        title: 'Laptop',
+        details: 'For a new starter',
+        team: 'finance',
+        priority: 'Low',
+      },
+    });
+    renderForm();
+    submit();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Failed to create request'
+    );
+    expect(screen.getByLabelText('Title')).toHaveValue('Laptop');
+    expect(screen.getByLabelText('Details')).toHaveValue('For a new starter');
+    expect(screen.getByLabelText('Team')).toHaveValue('finance');
+    expect(screen.getByLabelText('Priority')).toHaveValue('Low');
+  });
 });
