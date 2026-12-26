@@ -12,4 +12,12 @@ describe('StatusButtons', () => {
       .map((button) => button.getAttribute('value'));
     expect(values).toEqual(STATUSES.filter((status) => status !== current));
   });
+
+  it('labels each button with the status it moves to', () => {
+    render(<StatusButtons request={{ id: 'request-1', status: 'Open' }} />);
+
+    expect(
+      screen.getAllByRole('button').map((button) => button.textContent)
+    ).toEqual(['Mark in progress', 'Mark done']);
+  });
 });

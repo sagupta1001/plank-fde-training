@@ -22,7 +22,7 @@ export function StatusButtons({ request }: StatusButtonsProps) {
           value={status}
           variant="outline"
         >
-          Mark as {status}
+          Mark {status.toLowerCase()}
         </Button>
       ))}
     </form>

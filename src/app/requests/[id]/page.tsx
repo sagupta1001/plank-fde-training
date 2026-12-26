@@ -1,9 +1,11 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
 import { Container } from '@/components/container';
 import { RequestDetail } from '@/components/request-detail';
 import { StatusButtons } from '@/components/status-buttons';
+import { buttonVariants } from '@/components/ui/button';
 import { getRequest } from '@/lib/requests';
 
 interface RequestPageProps {
@@ -33,9 +35,14 @@ export default function RequestPage({ params }: RequestPageProps) {
     <Container className="py-16">
       <Link
         href="/requests"
-        className="mb-6 inline-block text-sm text-muted-foreground hover:underline"
+        className={buttonVariants({
+          variant: 'ghost',
+          size: 'sm',
+          className: 'mb-6 -ml-1.5',
+        })}
       >
-        Back to requests
+        <ArrowLeft data-icon="inline-start" aria-hidden />
+        Requests
       </Link>
       <Suspense
         fallback={
