@@ -4,6 +4,7 @@ import {
   getRequest,
   listRequests,
   listNewestRequests,
+  updateRequestStatus,
 } from './requests';
 
 describe('requests', () => {
@@ -66,5 +67,23 @@ describe('getRequest', () => {
 
   it('returns undefined for an unknown id', async () => {
     expect(await getRequest('unknown')).toBeUndefined();
+  });
+});
+
+describe('updateRequestStatus', () => {
+  it('changes only the status of the matching request', async () => {
+    const target = createRequest({ title: 'Target', details: 'x' });
+    const other = createRequest({ title: 'Other', details: 'x' });
+
+    const updated = updateRequestStatus(target.id, 'Done');
+
+    expect(updated).toEqual({ ...target, status: 'Done' });
+    expect(await getRequest(target.id)).toEqual(updated);
+    expect(await getRequest(other.id)).toEqual(other);
+  });
+
+  it('returns undefined for an unknown ID', async () => {
+    expect(updateRequestStatus('missing', 'Done')).toBeUndefined();
+    expect(await getRequest('missing')).toBeUndefined();
   });
 });

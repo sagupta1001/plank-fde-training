@@ -21,10 +21,10 @@ describe('RequestDetail', () => {
       screen.getByRole('heading', { level: 1, name: request.title })
     ).toBeInTheDocument();
     expect(screen.getByText(request.details)).toBeInTheDocument();
-    for (const label of ['finance', 'Normal', 'In Progress']) {
+    for (const label of ['finance', 'Normal priority', 'In Progress']) {
       expect(screen.getByText(label)).toHaveAttribute('data-slot', 'badge');
     }
-    expect(screen.getByText(/Dec 26, 2026/)).toHaveAttribute(
+    expect(screen.getByText('26 Dec 2026')).toHaveAttribute(
       'datetime',
       request.createdAt
     );

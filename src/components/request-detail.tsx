@@ -1,14 +1,10 @@
 import { PageTitle } from '@/components/page-title';
-import {
-  PriorityBadge,
-  StatusBadge,
-  TeamBadge,
-} from '@/components/request-badges';
-import type { WorkRequest } from '@/lib/requests';
+import { StatusBadge, TeamBadge } from '@/components/request-badges';
+import { Badge } from '@/components/ui/badge';
+import { PRIORITY_LABELS, type WorkRequest } from '@/lib/requests';
 
-const dateFormat = new Intl.DateTimeFormat('en-US', {
+const dateFormat = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium',
-  timeStyle: 'short',
   timeZone: 'UTC',
 });
 
@@ -19,37 +15,23 @@ export interface RequestDetailProps {
 export function RequestDetail({ request }: RequestDetailProps) {
   return (
     <article className="wrap-anywhere">
+      <div className="mb-4 flex flex-wrap gap-2">
+        <TeamBadge team={request.team} />
+        <Badge variant="secondary">
+          {PRIORITY_LABELS[request.priority]} priority
+        </Badge>
+        <StatusBadge status={request.status} />
+      </div>
       <PageTitle>{request.title}</PageTitle>
-      <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-4 text-sm">
-        <div className="space-y-1">
-          <dt className="text-muted-foreground">Team</dt>
-          <dd>
-            <TeamBadge team={request.team} />
-          </dd>
-        </div>
-        <div className="space-y-1">
-          <dt className="text-muted-foreground">Priority</dt>
-          <dd>
-            <PriorityBadge priority={request.priority} />
-          </dd>
-        </div>
-        <div className="space-y-1">
-          <dt className="text-muted-foreground">Status</dt>
-          <dd>
-            <StatusBadge status={request.status} />
-          </dd>
-        </div>
-        <div className="space-y-1">
-          <dt className="text-muted-foreground">Created</dt>
-          <dd>
-            <time dateTime={request.createdAt}>
-              {dateFormat.format(new Date(request.createdAt))} UTC
-            </time>
-          </dd>
-        </div>
-      </dl>
-      <h2 className="mt-8 mb-2 font-medium">Details</h2>
-      <p className="text-sm whitespace-pre-wrap">{request.details}</p>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Filed{' '}
+        <time dateTime={request.createdAt}>
+          {dateFormat.format(new Date(request.createdAt))}
+        </time>
+      </p>
+      <p className="mt-6 max-w-2xl text-sm leading-relaxed whitespace-pre-wrap">
+        {request.details}
+      </p>
     </article>
   );
 }

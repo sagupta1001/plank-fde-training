@@ -15,6 +15,9 @@ export const RequestSchema = z.object({
 
 export type WorkRequest = z.infer<typeof RequestSchema>;
 
+/** Every status a request can have, in workflow order. */
+export const STATUSES = RequestSchema.shape.status.unwrap().options;
+
 /** The fields a person can submit, through the form or the API. */
 export const CreateRequestInputSchema = RequestSchema.omit({
   id: true,
@@ -71,6 +74,21 @@ export async function listRequests(): Promise<WorkRequest[]> {
 export async function getRequest(id: string): Promise<WorkRequest | undefined> {
   const requests = await listRequests();
   return requests.find((request) => request.id === id);
+}
+
+/** Returns the updated request, or undefined when the ID is unknown. */
+export function updateRequestStatus(
+  id: string,
+  status: WorkRequest['status']
+): WorkRequest | undefined {
+  const requests = getRequests();
+  const index = requests.findIndex((r) => r.id === id);
+  if (index === -1) return undefined;
+
+  // Stored requests are frozen, so replace the entry instead of changing it.
+  const updated = Object.freeze({ ...requests[index], status });
+  requests[index] = updated;
+  return updated;
 }
 
 export async function listNewestRequests(): Promise<WorkRequest[]> {
