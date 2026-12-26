@@ -68,6 +68,11 @@ export async function listRequests(): Promise<WorkRequest[]> {
   return getRequests().map((r) => Object.freeze({ ...r }));
 }
 
+export async function getRequest(id: string): Promise<WorkRequest | undefined> {
+  const requests = await listRequests();
+  return requests.find((request) => request.id === id);
+}
+
 export async function listNewestRequests(): Promise<WorkRequest[]> {
   // Reversing first keeps later insertions ahead when timestamps are equal.
   const requests = await listRequests();
