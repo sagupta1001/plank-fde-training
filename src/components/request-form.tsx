@@ -35,6 +35,8 @@ export function RequestForm({
 }: RequestFormProps) {
   const [state, action, pending] = useActionState(submitRequest, null);
   const errors = state?.fieldErrors;
+  // React resets the form after each submission, so restore what was entered.
+  const values = state?.values;
 
   // Links each control to the error rendered under it.
   const errorProps = (field: keyof NonNullable<typeof errors>) => ({
@@ -46,7 +48,13 @@ export function RequestForm({
     <form action={action} className="grid max-w-xl gap-5">
       <div className="grid gap-2">
         <Label htmlFor="title">Title</Label>
-        <Input id="title" name="title" required {...errorProps('title')} />
+        <Input
+          id="title"
+          name="title"
+          required
+          defaultValue={values?.title}
+          {...errorProps('title')}
+        />
         <FieldError id="title-error" errors={errors?.title} />
       </div>
 
@@ -56,6 +64,7 @@ export function RequestForm({
           id="details"
           name="details"
           required
+          defaultValue={values?.details}
           {...errorProps('details')}
         />
         <FieldError id="details-error" errors={errors?.details} />
@@ -65,8 +74,11 @@ export function RequestForm({
         <div className="grid content-start gap-2">
           <Label htmlFor="team">Team</Label>
           <NativeSelect
+            // A select only reads defaultValue when it mounts.
+            key={values?.team}
             id="team"
             name="team"
+            defaultValue={values?.team}
             className="w-full"
             {...errorProps('team')}
           >
@@ -82,9 +94,10 @@ export function RequestForm({
         <div className="grid content-start gap-2">
           <Label htmlFor="priority">Priority</Label>
           <NativeSelect
+            key={values?.priority}
             id="priority"
             name="priority"
-            defaultValue={defaultPriority}
+            defaultValue={values?.priority ?? defaultPriority}
             className="w-full"
             {...errorProps('priority')}
           >
