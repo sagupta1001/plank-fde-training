@@ -30,6 +30,14 @@ export const CreateRequestInputSchema = RequestSchema.omit({
 
 export type CreateRequestInput = z.infer<typeof CreateRequestInputSchema>;
 
+/** Reads the list filters from a URL query. Values it doesn't know are ignored. */
+export const RequestFiltersSchema = z.object({
+  team: z.enum(TEAMS).optional().catch(undefined),
+  status: z.enum(STATUSES).optional().catch(undefined),
+});
+
+export type RequestFilters = Partial<z.infer<typeof RequestFiltersSchema>>;
+
 /** Display names for the stored priorities. The API keeps the stored values. */
 export const PRIORITY_LABELS: Record<WorkRequest['priority'], string> = {
   Low: 'Low',
@@ -91,10 +99,16 @@ export function updateRequestStatus(
   return updated;
 }
 
-export async function listNewestRequests(): Promise<WorkRequest[]> {
+export async function listNewestRequests({
+  team,
+  status,
+}: RequestFilters = {}): Promise<WorkRequest[]> {
   // Reversing first keeps later insertions ahead when timestamps are equal.
   const requests = await listRequests();
   return requests
+    .filter(
+      (r) => (!team || r.team === team) && (!status || r.status === status)
+    )
     .reverse()
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }

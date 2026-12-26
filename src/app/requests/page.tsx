@@ -2,18 +2,30 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { Container } from '@/components/container';
 import { PageTitle } from '@/components/page-title';
+import { RequestFilterLinks } from '@/components/request-filter-links';
 import { RequestsTable } from '@/components/requests-table';
 import { buttonVariants } from '@/components/ui/button';
-import { listNewestRequests } from '@/lib/requests';
+import { listNewestRequests, RequestFiltersSchema } from '@/lib/requests';
 
-async function RequestsList() {
-  return <RequestsTable requests={await listNewestRequests()} />;
+interface RequestsPageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default function RequestsPage() {
+async function RequestsList({ searchParams }: RequestsPageProps) {
+  const filters = RequestFiltersSchema.parse(await searchParams);
+
+  return (
+    <>
+      <RequestFilterLinks filters={filters} />
+      <RequestsTable requests={await listNewestRequests(filters)} />
+    </>
+  );
+}
+
+export default function RequestsPage({ searchParams }: RequestsPageProps) {
   return (
     <Container className="py-16">
-      <div className="mb-8 flex items-center justify-between">
+      <div className="mb-6 flex items-center justify-between">
         <PageTitle>Requests</PageTitle>
         <Link href="/requests/new" className={buttonVariants()}>
           New request
@@ -24,7 +36,7 @@ export default function RequestsPage() {
           <p className="text-sm text-muted-foreground">Loading requests...</p>
         }
       >
-        <RequestsList />
+        <RequestsList searchParams={searchParams} />
       </Suspense>
     </Container>
   );
