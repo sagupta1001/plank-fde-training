@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Container } from '@/components/container';
 import { RequestDetail } from '@/components/request-detail';
+import { StatusButtons } from '@/components/status-buttons';
 import { getRequest } from '@/lib/requests';
 
 interface RequestPageProps {
@@ -17,7 +18,14 @@ async function RequestContent({ params }: RequestPageProps) {
     notFound();
   }
 
-  return <RequestDetail request={request} />;
+  return (
+    <>
+      <RequestDetail request={request} />
+      <div className="mt-8">
+        <StatusButtons request={request} />
+      </div>
+    </>
+  );
 }
 
 export default function RequestPage({ params }: RequestPageProps) {
