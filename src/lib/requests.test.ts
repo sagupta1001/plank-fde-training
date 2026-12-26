@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createRequest, listRequests, listNewestRequests } from './requests';
+import {
+  createRequest,
+  getRequest,
+  listRequests,
+  listNewestRequests,
+} from './requests';
 
 describe('requests', () => {
   it('should create and list requests', async () => {
@@ -48,5 +53,18 @@ describe('listNewestRequests', () => {
 
     const ids = (await listNewestRequests()).map((r) => r.id);
     expect(ids.slice(0, 2)).toEqual([newer.id, older.id]);
+  });
+});
+
+describe('getRequest', () => {
+  it('returns the request with the given id', async () => {
+    const request = createRequest({ title: 'Laptop', details: 'x' });
+    createRequest({ title: 'Monitor', details: 'x' });
+
+    expect(await getRequest(request.id)).toEqual(request);
+  });
+
+  it('returns undefined for an unknown id', async () => {
+    expect(await getRequest('unknown')).toBeUndefined();
   });
 });
