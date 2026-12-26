@@ -10,7 +10,7 @@
     "format:check": "prettier --check .",
     "type:check": "tsc --noEmit",
     "test": "vitest run",
-    "check": "pnpm run lint && pnpm run format:check && pnpm run type:check && pnpm run test && pnpm run build"
+    "check": "pnpm run lint && pnpm run format:check && pnpm run type:check && pnpm run test && pnpm run build && pnpm --filter workbot-site check"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
