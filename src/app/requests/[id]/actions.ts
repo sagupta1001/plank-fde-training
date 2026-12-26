@@ -3,20 +3,25 @@
 import { refresh } from 'next/cache';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
-import { STATUSES, updateRequestStatus } from '@/lib/requests';
+import {
+  STATUSES,
+  updateRequestStatus,
+  type WorkRequest,
+} from '@/lib/requests';
 
 const ChangeStatusSchema = z.object({
   id: z.string(),
   status: z.enum(STATUSES),
 });
 
-export async function changeRequestStatus(formData: FormData): Promise<void> {
-  const { id, status } = ChangeStatusSchema.parse({
-    id: formData.get('id'),
-    status: formData.get('status'),
-  });
+/** Bound arguments come from the browser, so they are checked like form data. */
+export async function setStatus(
+  id: WorkRequest['id'],
+  status: WorkRequest['status']
+): Promise<void> {
+  const change = ChangeStatusSchema.parse({ id, status });
 
-  if (!updateRequestStatus(id, status)) notFound();
+  if (!updateRequestStatus(change.id, change.status)) notFound();
 
   refresh();
 }

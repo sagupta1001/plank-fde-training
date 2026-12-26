@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { cache } from 'react';
 import { parse } from 'yaml';
 import { z } from 'zod';
 
@@ -15,9 +14,11 @@ export const PolicyMetadataSchema = z.strictObject({
   updated: z.iso.date(),
 });
 
+/** The file name without its extension, used in the policy's URL. */
+const SlugSchema = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+
 const PolicySchema = PolicyMetadataSchema.extend({
-  /** The file name without its extension, used in the policy's URL. */
-  slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+  slug: SlugSchema,
   /** The Markdown body, without the front matter. */
   content: z.string().trim().min(1),
 });
@@ -48,9 +49,10 @@ export function parsePolicy(fileName: string, source: string): Policy {
   }
 }
 
-/** Every policy, ordered by title. Files are read once per render. */
-export const listPolicies = cache((): Policy[] =>
-  readdirSync(POLICIES_DIR)
+/** Every policy, ordered by title. Files are read once per cache lifetime. */
+export async function listPolicies(): Promise<Policy[]> {
+  'use cache';
+  return readdirSync(POLICIES_DIR)
     .filter(
       (fileName) => fileName.endsWith('.md') && fileName !== INSTRUCTIONS_FILE
     )
@@ -60,9 +62,11 @@ export const listPolicies = cache((): Policy[] =>
         readFileSync(path.join(POLICIES_DIR, fileName), 'utf8')
       )
     )
-    .sort((a, b) => a.title.localeCompare(b.title))
-);
+    .sort((a, b) => a.title.localeCompare(b.title));
+}
 
-export function getPolicy(slug: string): Policy | undefined {
-  return listPolicies().find((policy) => policy.slug === slug);
+/** Refuses anything that is not a slug, such as a path, before reading files. */
+export async function getPolicy(slug: string): Promise<Policy | undefined> {
+  if (!SlugSchema.safeParse(slug).success) return undefined;
+  return (await listPolicies()).find((policy) => policy.slug === slug);
 }

@@ -17,20 +17,20 @@ interface PolicyPageProps {
   params: Promise<{ slug: string }>;
 }
 
-export function generateStaticParams() {
-  return listPolicies().map(({ slug }) => ({ slug }));
+export async function generateStaticParams() {
+  return (await listPolicies()).map(({ slug }) => ({ slug }));
 }
 
 export async function generateMetadata({
   params,
 }: PolicyPageProps): Promise<Metadata> {
-  const policy = getPolicy((await params).slug);
+  const policy = await getPolicy((await params).slug);
   if (!policy) notFound();
   return { title: policy.title };
 }
 
 export default async function PolicyPage({ params }: PolicyPageProps) {
-  const policy = getPolicy((await params).slug);
+  const policy = await getPolicy((await params).slug);
   if (!policy) notFound();
 
   return (

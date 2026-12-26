@@ -1,21 +1,14 @@
 import { refresh } from 'next/cache';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRequest, getRequest } from '@/lib/requests';
-import { changeRequestStatus } from './actions';
+import { createRequest, getRequest, type WorkRequest } from '@/lib/requests';
+import { setStatus } from './actions';
 
 vi.mock('next/cache', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/cache')>()),
   refresh: vi.fn(),
 }));
 
-function toFormData(id: string, status: string) {
-  const formData = new FormData();
-  formData.set('id', id);
-  formData.set('status', status);
-  return formData;
-}
-
-describe('changeRequestStatus', () => {
+describe('setStatus', () => {
   beforeEach(() => {
     vi.mocked(refresh).mockReset();
     globalThis.__requests__ = [];
@@ -24,7 +17,7 @@ describe('changeRequestStatus', () => {
   it('updates the status and refreshes the page', async () => {
     const { id } = createRequest({ title: 'Laptop', details: 'x' });
 
-    await changeRequestStatus(toFormData(id, 'In Progress'));
+    await setStatus(id, 'In Progress');
 
     expect((await getRequest(id))?.status).toBe('In Progress');
     expect(refresh).toHaveBeenCalledOnce();
@@ -34,7 +27,7 @@ describe('changeRequestStatus', () => {
     const { id } = createRequest({ title: 'Laptop', details: 'x' });
 
     await expect(
-      changeRequestStatus(toFormData(id, 'Cancelled'))
+      setStatus(id, 'Cancelled' as WorkRequest['status'])
     ).rejects.toThrow();
 
     expect((await getRequest(id))?.status).toBe('Open');
@@ -42,9 +35,9 @@ describe('changeRequestStatus', () => {
   });
 
   it('responds with not found for an unknown request', async () => {
-    await expect(
-      changeRequestStatus(toFormData('missing', 'Done'))
-    ).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
+    await expect(setStatus('missing', 'Done')).rejects.toThrow(
+      'NEXT_HTTP_ERROR_FALLBACK;404'
+    );
     expect(refresh).not.toHaveBeenCalled();
   });
 });

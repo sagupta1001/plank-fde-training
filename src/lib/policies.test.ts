@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { readdirSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
 import { getPolicy, listPolicies, parsePolicy } from './policies';
+
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>();
+  return { ...fs, readdirSync: vi.fn(fs.readdirSync) };
+});
 
 const valid = `---
 title: Expenses
@@ -50,8 +56,8 @@ describe('parsePolicy', () => {
 });
 
 describe('policy files', () => {
-  it('has eight valid policies, ordered by title', () => {
-    expect(listPolicies().map((policy) => policy.slug)).toEqual([
+  it('has eight valid policies, ordered by title', async () => {
+    expect((await listPolicies()).map((policy) => policy.slug)).toEqual([
       'customer-refunds',
       'data-retention',
       'expense-reimbursement',
@@ -63,18 +69,27 @@ describe('policy files', () => {
     ]);
   });
 
-  it('only links to policies that exist', () => {
-    const slugs = listPolicies().flatMap(({ content }) =>
+  it('only links to policies that exist', async () => {
+    const slugs = (await listPolicies()).flatMap(({ content }) =>
       [...content.matchAll(/\]\(\/policies\/([^)]+)\)/g)].map(
         ([, slug]) => slug
       )
     );
     expect(slugs.length).toBeGreaterThan(0);
-    for (const slug of slugs) expect(getPolicy(slug)).toBeDefined();
+    for (const slug of slugs) expect(await getPolicy(slug)).toBeDefined();
   });
 
-  it('returns undefined for an unknown slug', () => {
-    expect(getPolicy('unknown')).toBeUndefined();
-    expect(getPolicy('../../README')).toBeUndefined();
+  it('returns undefined for an unknown slug', async () => {
+    expect(await getPolicy('unknown')).toBeUndefined();
   });
+
+  it.each(['../package', '../../README', 'CLAUDE', ''])(
+    'refuses %j before reading any file',
+    async (slug) => {
+      const readDir = vi.mocked(readdirSync);
+      readDir.mockClear();
+      expect(await getPolicy(slug)).toBeUndefined();
+      expect(readDir).not.toHaveBeenCalled();
+    }
+  );
 });
