@@ -1,4 +1,14 @@
 import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
+import { Container } from '@/components/container';
+import { buttonVariants } from '@/components/ui/button';
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 export const metadata = {
   title: 'WorkBot | AI Assistant & Workflow Engine',
@@ -27,32 +37,57 @@ export const metadata = {
   },
 };
 
+const teams = [
+  {
+    name: 'Operations',
+    description:
+      'Answers policy questions and files requests from any channel.',
+  },
+  {
+    name: 'Finance',
+    description:
+      'Explains invoices and expense rules, and tracks what needs approval.',
+  },
+  {
+    name: 'Support',
+    description:
+      'Drafts replies from the knowledge base, with sources, for a person to send.',
+  },
+];
+
 export default function Home() {
   return (
-    <main className="flex flex-col flex-1 items-center justify-center p-6 text-center">
-      <h1 className="text-4xl font-extrabold tracking-tight text-zinc-950 dark:text-zinc-50 mb-6">
-        Welcome to WorkBot
+    <Container className="py-24">
+      <h1 className="max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl sm:leading-none">
+        An assistant for the teams that keep a company running
       </h1>
-      <p className="max-w-2xl text-lg leading-8 text-zinc-600 dark:text-zinc-400 mb-10">
-        WorkBot is an AI assistant and workflow engine that helps operations,
-        finance, and support teams work with company knowledge, policies, and
-        business processes. It connects people with information and business
-        systems through conversational interfaces.
+      <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted-foreground">
+        WorkBot answers questions, files requests and runs workflows for
+        operations, finance and support teams, and for the customers they serve.
       </p>
-      <div className="flex flex-col sm:flex-row gap-6">
-        <Link
-          href="/settings"
-          className="rounded bg-zinc-950 px-6 py-3 text-base font-medium text-zinc-100 hover:bg-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-700 transition-colors"
-        >
-          Settings
+      <div className="mt-8 flex flex-wrap gap-3">
+        <Link href="/admin/settings" className={buttonVariants({ size: 'lg' })}>
+          Open settings
+          <ArrowRight data-icon="inline-end" />
         </Link>
         <Link
           href="/api/health"
-          className="rounded border border-zinc-300 dark:border-zinc-700 px-6 py-3 text-base font-medium text-zinc-950 dark:text-zinc-100 hover:bg-zinc-800 dark:hover:bg-zinc-700 transition-colors"
+          prefetch={false}
+          className={cn(buttonVariants({ variant: 'outline', size: 'lg' }))}
         >
-          Health Check
+          Health check
         </Link>
       </div>
-    </main>
+      <div className="mt-20 grid gap-4 md:grid-cols-3">
+        {teams.map(({ name, description }) => (
+          <Card key={name}>
+            <CardHeader>
+              <CardTitle>{name}</CardTitle>
+              <CardDescription>{description}</CardDescription>
+            </CardHeader>
+          </Card>
+        ))}
+      </div>
+    </Container>
   );
 }

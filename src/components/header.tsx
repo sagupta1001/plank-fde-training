@@ -1,34 +1,31 @@
 import Link from 'next/link';
+import { Container } from '@/components/container';
+import { buttonVariants } from '@/components/ui/button';
+
+const navLinks = [
+  { href: '/requests', label: 'Requests' },
+  { href: '/admin', label: 'Admin' },
+];
 
 export function Header() {
   return (
-    <header className="flex items-center justify-between p-6 border-b border-zinc-200 dark:border-zinc-800">
-      <Link
-        href="/"
-        className="text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50"
-      >
-        WorkBot
-      </Link>
-      <nav className="flex items-center gap-6">
-        <Link
-          href="/requests"
-          className="text-sm font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
-        >
-          Requests
+    <header className="border-b">
+      <Container className="flex h-14 items-center justify-between">
+        <Link href="/" className="font-semibold tracking-tight">
+          WorkBot
         </Link>
-        <Link
-          href="/admin"
-          className="text-sm font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
-        >
-          Admin
-        </Link>
-        <Link
-          href="/settings"
-          className="text-sm font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
-        >
-          Settings
-        </Link>
-      </nav>
+        <nav className="flex items-center gap-1">
+          {navLinks.map(({ href, label }) => (
+            <Link
+              key={href}
+              href={href}
+              className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+      </Container>
     </header>
   );
 }

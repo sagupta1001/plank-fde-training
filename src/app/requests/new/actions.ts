@@ -1,11 +1,12 @@
 'use server';
 
-import { createRequest } from '@/lib/requests';
+import { createRequest, type WorkRequest } from '@/lib/requests';
 import { redirect } from 'next/navigation';
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
 
 export type ActionState = {
   error?: string;
+  fieldErrors?: Partial<Record<keyof WorkRequest, string[]>>;
 } | null;
 
 export async function submitRequest(
@@ -27,9 +28,7 @@ export async function submitRequest(
   } catch (e: unknown) {
     if (e instanceof ZodError) {
       return {
-        error:
-          'Invalid request data: ' +
-          e.issues.map((err) => err.message).join(', '),
+        fieldErrors: z.flattenError(e as ZodError<WorkRequest>).fieldErrors,
       };
     }
     return {

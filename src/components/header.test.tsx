@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { Header } from './header';
 
 describe('Header', () => {
-  it('renders correctly with WorkBot link and settings link', () => {
+  it('renders correctly with WorkBot, requests and admin links', () => {
     render(<Header />);
 
     // Assert WorkBot
@@ -11,9 +11,14 @@ describe('Header', () => {
     expect(logoLink).toBeDefined();
     expect(logoLink).toHaveAttribute('href', '/');
 
-    // Assert Settings
-    const settingsLink = screen.getByRole('link', { name: /settings/i });
-    expect(settingsLink).toBeDefined();
-    expect(settingsLink).toHaveAttribute('href', '/settings');
+    // Assert navigation
+    expect(screen.getByRole('link', { name: 'Requests' })).toHaveAttribute(
+      'href',
+      '/requests'
+    );
+    expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute(
+      'href',
+      '/admin'
+    );
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRequest, listRequests } from './requests';
+import { createRequest, listRequests, listNewestRequests } from './requests';
 
 describe('requests', () => {
   it('should create and list requests', () => {
@@ -38,5 +38,15 @@ describe('requests', () => {
         details: '',
       })
     ).toThrow();
+  });
+});
+
+describe('listNewestRequests', () => {
+  it('returns the most recently created request first', () => {
+    const older = createRequest({ title: 'Older', details: 'x' });
+    const newer = createRequest({ title: 'Newer', details: 'x' });
+
+    const ids = listNewestRequests().map((r) => r.id);
+    expect(ids.slice(0, 2)).toEqual([newer.id, older.id]);
   });
 });

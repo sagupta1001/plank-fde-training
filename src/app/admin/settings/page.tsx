@@ -1,4 +1,11 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageTitle } from '@/components/page-title';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { config } from '@/lib/config';
 
@@ -31,28 +38,25 @@ export const metadata = {
 
 export default function SettingsPage() {
   return (
-    <div>
-      <Card className="w-full max-w-md">
+    <>
+      <PageTitle>Settings</PageTitle>
+      <Card className="mt-8 max-w-xl">
         <CardHeader>
-          <CardTitle>Application Settings</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            Deployment
+            <Badge variant="secondary">{config.environment}</Badge>
+          </CardTitle>
+          <CardDescription>
+            The environment this instance runs in and the commit it serves.
+          </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-zinc-900 dark:text-zinc-100">
-              Environment:
-            </span>
-            <Badge variant="outline">{config.environment}</Badge>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-zinc-900 dark:text-zinc-100">
-              Commit SHA:
-            </span>
-            <code className="rounded bg-zinc-100 px-2 py-1 font-mono text-sm dark:bg-zinc-800">
-              {config.commit}
-            </code>
-          </div>
+        <CardContent>
+          <dl className="flex gap-8">
+            <dt className="text-muted-foreground">Commit</dt>
+            <dd className="font-mono">{config.commit}</dd>
+          </dl>
         </CardContent>
       </Card>
-    </div>
+    </>
   );
 }
