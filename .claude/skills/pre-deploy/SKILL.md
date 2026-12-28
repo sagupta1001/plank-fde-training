@@ -29,7 +29,7 @@ When invoked, the skill executes the following inline commands in order:
 5. **Console Scan**: `grep -rn "console.log" src/`
    - Purpose: Detect any stray `console.log` statements in the source that should be removed before deployment.
 
-6. **Env Validation**: `node -e "const fs=require('fs'); const env=fs.readFileSync('.env.local','utf8').split('\n').filter(l=>l.includes('=')).map(l=>l.split('=')[0].trim()).filter(l=>l); const example=fs.readFileSync('.env.example','utf8').split('\n').filter(l=>l&&!l.startsWith('#')).map(l=>l.trim()).filter(l=>l); const missing=example.filter(e=>!env.includes(e)); console.log('Missing from process.env:', missing.length ? missing.join(', ') : 'None'); process.exit(missing.length > 0 ? 1 : 0)"`
+6. **Env Validation**: `node -e "const fs=require('fs'); const env=fs.readFileSync('.env.local','utf8').split('\n').filter(l=>l.includes('=')).map(l=>l.split('=')[0].trim()).filter(l=>l); const example=fs.readFileSync('.env.example','utf8').split('\n').filter(l=>l&&!l.startsWith('#')).map(l=>l.split('=')[0].trim()).filter(l=>l); const missing=example.filter(e=>!env.includes(e)); console.log('Missing from process.env:', missing.length ? missing.join(', ') : 'None'); process.exit(missing.length > 0 ? 1 : 0)"`
    - Purpose: Compare variable names declared in `.env.example` against those present in `.env.local`. Report which are missing.
 
 ## Output

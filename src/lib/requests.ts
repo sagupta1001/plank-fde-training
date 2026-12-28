@@ -15,6 +15,9 @@ export const RequestSchema = z.object({
 
 export type WorkRequest = z.infer<typeof RequestSchema>;
 
+/** Every status a request can have, in workflow order. */
+export const STATUSES = RequestSchema.shape.status.unwrap().options;
+
 /** The fields a person can submit, through the form or the API. */
 export const CreateRequestInputSchema = RequestSchema.omit({
   id: true,
@@ -26,6 +29,14 @@ export const CreateRequestInputSchema = RequestSchema.omit({
 });
 
 export type CreateRequestInput = z.infer<typeof CreateRequestInputSchema>;
+
+/** Reads the list filters from a URL query. Values it doesn't know are ignored. */
+export const RequestFiltersSchema = z.object({
+  team: z.enum(TEAMS).optional().catch(undefined),
+  status: z.enum(STATUSES).optional().catch(undefined),
+});
+
+export type RequestFilters = Partial<z.infer<typeof RequestFiltersSchema>>;
 
 /** Display names for the stored priorities. The API keeps the stored values. */
 export const PRIORITY_LABELS: Record<WorkRequest['priority'], string> = {
@@ -68,10 +79,36 @@ export async function listRequests(): Promise<WorkRequest[]> {
   return getRequests().map((r) => Object.freeze({ ...r }));
 }
 
-export async function listNewestRequests(): Promise<WorkRequest[]> {
+export async function getRequest(id: string): Promise<WorkRequest | undefined> {
+  const requests = await listRequests();
+  return requests.find((request) => request.id === id);
+}
+
+/** Returns the updated request, or undefined when the ID is unknown. */
+export function updateRequestStatus(
+  id: string,
+  status: WorkRequest['status']
+): WorkRequest | undefined {
+  const requests = getRequests();
+  const index = requests.findIndex((r) => r.id === id);
+  if (index === -1) return undefined;
+
+  // Stored requests are frozen, so replace the entry instead of changing it.
+  const updated = Object.freeze({ ...requests[index], status });
+  requests[index] = updated;
+  return updated;
+}
+
+export async function listNewestRequests({
+  team,
+  status,
+}: RequestFilters = {}): Promise<WorkRequest[]> {
   // Reversing first keeps later insertions ahead when timestamps are equal.
   const requests = await listRequests();
   return requests
+    .filter(
+      (r) => (!team || r.team === team) && (!status || r.status === status)
+    )
     .reverse()
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }

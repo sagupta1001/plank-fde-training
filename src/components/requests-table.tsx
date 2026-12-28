@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Badge } from '@/components/ui/badge';
+import { PriorityBadge, StatusBadge } from '@/components/request-badges';
 import { buttonVariants } from '@/components/ui/button';
 import {
   Table,
@@ -10,19 +10,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { PRIORITY_LABELS, type WorkRequest } from '@/lib/requests';
-
-const priorityVariants = {
-  Low: 'outline',
-  Medium: 'secondary',
-  High: 'destructive',
-} as const;
-
-const statusVariants = {
-  Open: 'default',
-  'In Progress': 'secondary',
-  Done: 'outline',
-} as const;
+import type { WorkRequest } from '@/lib/requests';
 
 export interface RequestsTableProps {
   requests: WorkRequest[];
@@ -66,14 +54,10 @@ export function RequestsTable({ requests }: RequestsTableProps) {
             </TableCell>
             <TableCell className="capitalize">{request.team}</TableCell>
             <TableCell>
-              <Badge variant={priorityVariants[request.priority]}>
-                {PRIORITY_LABELS[request.priority]}
-              </Badge>
+              <PriorityBadge priority={request.priority} />
             </TableCell>
             <TableCell>
-              <Badge variant={statusVariants[request.status]}>
-                {request.status}
-              </Badge>
+              <StatusBadge status={request.status} />
             </TableCell>
           </TableRow>
         ))}

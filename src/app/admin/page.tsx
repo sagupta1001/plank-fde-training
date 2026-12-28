@@ -4,9 +4,7 @@ import { PageTitle } from '@/components/page-title';
 import { RequestsTable } from '@/components/requests-table';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { listNewestRequests, RequestSchema } from '@/lib/requests';
-
-const statuses = RequestSchema.shape.status.unwrap().options;
+import { listNewestRequests, STATUSES } from '@/lib/requests';
 
 async function OverviewContent() {
   const requests = await listNewestRequests();
@@ -14,7 +12,7 @@ async function OverviewContent() {
   return (
     <>
       <div className="mt-8 grid gap-4 sm:grid-cols-3">
-        {statuses.map((status) => (
+        {STATUSES.map((status) => (
           <Card key={status}>
             <CardContent>
               <p className="text-muted-foreground">{status}</p>

@@ -19,6 +19,7 @@ Use `pnpm` to execute the following commands:
   - Routes must be defined in `src/app/`.
   - Reusable components belong in `src/components/`.
   - Shared utilities belong in `src/lib/`.
+  - Company policies belong in `content/policies/`, one per file. Read `content/policies/CLAUDE.md` before adding or editing one.
   - Avoid unnecessary duplication of logic or files.
 - **Server Components**: Use React Server Components by default. A Server Component renders on the server and sends no JavaScript to the browser for that component. Add `"use client"` only when client-side interactivity or specific browser APIs (e.g., `useState`, `useEffect`) are strictly necessary.
 - **Environment variables**: **Exactly one module** (`src/lib/env.ts`) is permitted to read `process.env`. All other application modules must import environment configuration through this module.
