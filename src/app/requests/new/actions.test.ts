@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
+import * as db from '@/lib/db';
 import { listRequests } from '@/lib/requests';
 import { submitRequest } from './actions';
 
@@ -21,9 +22,9 @@ function toFormData(values: Record<string, string>) {
 }
 
 describe('submitRequest', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.mocked(redirect).mockReset();
-    globalThis.__requests__ = [];
+    await db.query('DELETE FROM requests');
   });
 
   it('stores a valid request and redirects to the list', async () => {
@@ -43,6 +44,19 @@ describe('submitRequest', () => {
     });
     expect(state?.values).toEqual(values);
     expect(await listRequests()).toEqual([]);
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('hides the reason when the database fails', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    vi.spyOn(db, 'query').mockRejectedValueOnce(new Error('db.internal down'));
+
+    const state = await submitRequest(null, toFormData(valid));
+
+    expect(state).toEqual({
+      values: valid,
+      error: 'Failed to create request. Please try again.',
+    });
     expect(redirect).not.toHaveBeenCalled();
   });
 });

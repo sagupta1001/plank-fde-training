@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { setStatus } from '@/app/requests/[id]/actions';
-import { STATUSES } from '@/lib/requests';
+import { STATUSES } from '@/lib/request-model';
 import { StatusButtons } from './status-buttons';
 
 vi.mock('@/app/requests/[id]/actions', () => ({ setStatus: vi.fn() }));

@@ -1,7 +1,7 @@
 import { PageTitle } from '@/components/page-title';
 import { StatusBadge, TeamBadge } from '@/components/request-badges';
 import { Badge } from '@/components/ui/badge';
-import { PRIORITY_LABELS, type WorkRequest } from '@/lib/requests';
+import { PRIORITY_LABELS, type WorkRequest } from '@/lib/request-model';
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium',

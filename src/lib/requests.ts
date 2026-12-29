@@ -1,114 +1,89 @@
 import { io } from 'next/cache';
-import { z } from 'zod';
+import { query } from './db';
+import {
+  RequestSchema,
+  type RequestFilters,
+  type WorkRequest,
+} from './request-model';
 
-export const TEAMS = ['operations', 'finance', 'support'] as const;
+/**
+ * Selects a row in the shape RequestSchema expects. Drivers turn a timestamptz
+ * into a Date, so createdAt is written as an ISO 8601 string here.
+ */
+const COLUMNS = `id, title, details, team, priority, status,
+  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"`;
 
-export const RequestSchema = z.object({
-  id: z.string().uuid(),
-  title: z.string().trim().min(1, 'Title is required'),
-  details: z.string().trim().min(1, 'Details are required'),
-  team: z.string().default('General'),
-  priority: z.enum(['Low', 'Medium', 'High']).default('Medium'),
-  status: z.enum(['Open', 'In Progress', 'Done']).default('Open'),
-  createdAt: z.string().default(() => new Date().toISOString()),
-});
+/** What createRequest stores. The database generates the ID. */
+const NewRequestSchema = RequestSchema.omit({ id: true });
 
-export type WorkRequest = z.infer<typeof RequestSchema>;
-
-/** Every status a request can have, in workflow order. */
-export const STATUSES = RequestSchema.shape.status.unwrap().options;
-
-/** The fields a person can submit, through the form or the API. */
-export const CreateRequestInputSchema = RequestSchema.omit({
-  id: true,
-  status: true,
-  createdAt: true,
-}).partial({
-  team: true,
-  priority: true,
-});
-
-export type CreateRequestInput = z.infer<typeof CreateRequestInputSchema>;
-
-/** Reads the list filters from a URL query. Values it doesn't know are ignored. */
-export const RequestFiltersSchema = z.object({
-  team: z.enum(TEAMS).optional().catch(undefined),
-  status: z.enum(STATUSES).optional().catch(undefined),
-});
-
-export type RequestFilters = Partial<z.infer<typeof RequestFiltersSchema>>;
-
-/** Display names for the stored priorities. The API keeps the stored values. */
-export const PRIORITY_LABELS: Record<WorkRequest['priority'], string> = {
-  Low: 'Low',
-  Medium: 'Normal',
-  High: 'High',
-};
-
-// Type-safe global storage
-declare global {
-  var __requests__: WorkRequest[] | undefined;
+/** Postgres raises an error, not an empty result, for an ID that isn't a UUID. */
+function isRequestId(id: string): boolean {
+  return RequestSchema.shape.id.safeParse(id).success;
 }
 
-const GLOBAL_REQUESTS_KEY = '__requests__';
-
-function getRequests(): WorkRequest[] {
-  if (!globalThis[GLOBAL_REQUESTS_KEY]) {
-    globalThis[GLOBAL_REQUESTS_KEY] = [];
-  }
-  return globalThis[GLOBAL_REQUESTS_KEY]!;
-}
-
-export function createRequest(
-  data: Partial<Omit<WorkRequest, 'id' | 'status'>> &
-    Partial<Pick<WorkRequest, 'team' | 'priority'>>,
+export async function createRequest(
+  data: Partial<Omit<WorkRequest, 'id' | 'status'>>,
   status: WorkRequest['status'] = 'Open'
-): WorkRequest {
-  const request = RequestSchema.parse({
-    ...data,
-    id: crypto.randomUUID(),
-    status,
-  });
-  getRequests().push(request);
-  return Object.freeze(request);
+): Promise<WorkRequest> {
+  const request = NewRequestSchema.parse({ ...data, status });
+  const [row] = await query(
+    `INSERT INTO requests (title, details, team, priority, status, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING ${COLUMNS}`,
+    [
+      request.title,
+      request.details,
+      request.team,
+      request.priority,
+      request.status,
+      request.createdAt,
+    ]
+  );
+  return RequestSchema.parse(row);
 }
 
+/** Every request, in the order they were added. */
 export async function listRequests(): Promise<WorkRequest[]> {
   // Keeps the list out of the prerendered page, so it is read on each request.
   await io();
-  return getRequests().map((r) => Object.freeze({ ...r }));
+  const rows = await query(`SELECT ${COLUMNS} FROM requests ORDER BY position`);
+  return rows.map((row) => RequestSchema.parse(row));
 }
 
 export async function getRequest(id: string): Promise<WorkRequest | undefined> {
-  const requests = await listRequests();
-  return requests.find((request) => request.id === id);
+  await io();
+  if (!isRequestId(id)) return undefined;
+  const [row] = await query(`SELECT ${COLUMNS} FROM requests WHERE id = $1`, [
+    id,
+  ]);
+  return row && RequestSchema.parse(row);
 }
 
 /** Returns the updated request, or undefined when the ID is unknown. */
-export function updateRequestStatus(
+export async function updateRequest(
   id: string,
-  status: WorkRequest['status']
-): WorkRequest | undefined {
-  const requests = getRequests();
-  const index = requests.findIndex((r) => r.id === id);
-  if (index === -1) return undefined;
-
-  // Stored requests are frozen, so replace the entry instead of changing it.
-  const updated = Object.freeze({ ...requests[index], status });
-  requests[index] = updated;
-  return updated;
+  { status }: Pick<WorkRequest, 'status'>
+): Promise<WorkRequest | undefined> {
+  if (!isRequestId(id)) return undefined;
+  const [row] = await query(
+    `UPDATE requests SET status = $2 WHERE id = $1 RETURNING ${COLUMNS}`,
+    [id, status]
+  );
+  return row && RequestSchema.parse(row);
 }
 
 export async function listNewestRequests({
   team,
   status,
 }: RequestFilters = {}): Promise<WorkRequest[]> {
-  // Reversing first keeps later insertions ahead when timestamps are equal.
-  const requests = await listRequests();
-  return requests
-    .filter(
-      (r) => (!team || r.team === team) && (!status || r.status === status)
-    )
-    .reverse()
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  await io();
+  // position keeps later insertions ahead when timestamps are equal.
+  const rows = await query(
+    `SELECT ${COLUMNS} FROM requests
+     WHERE ($1::text IS NULL OR team = $1)
+       AND ($2::text IS NULL OR status = $2)
+     ORDER BY created_at DESC, position DESC`,
+    [team ?? null, status ?? null]
+  );
+  return rows.map((row) => RequestSchema.parse(row));
 }

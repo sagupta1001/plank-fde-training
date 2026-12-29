@@ -1,7 +1,7 @@
 import { Container } from '@/components/container';
 import { PageTitle } from '@/components/page-title';
 import { RequestForm } from '@/components/request-form';
-import { PRIORITY_LABELS, RequestSchema, TEAMS } from '@/lib/requests';
+import { PRIORITY_LABELS, RequestSchema, TEAMS } from '@/lib/request-model';
 
 const priorities = RequestSchema.shape.priority
   .unwrap()

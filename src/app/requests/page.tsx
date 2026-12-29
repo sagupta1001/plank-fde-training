@@ -5,7 +5,8 @@ import { PageTitle } from '@/components/page-title';
 import { RequestFilterLinks } from '@/components/request-filter-links';
 import { RequestsTable } from '@/components/requests-table';
 import { buttonVariants } from '@/components/ui/button';
-import { listNewestRequests, RequestFiltersSchema } from '@/lib/requests';
+import { RequestFiltersSchema } from '@/lib/request-model';
+import { listNewestRequests } from '@/lib/requests';
 
 interface RequestsPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

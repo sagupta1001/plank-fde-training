@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RequestSchema } from '@/lib/requests';
+import { RequestSchema } from '@/lib/request-model';
 
 export const RequestsResponseSchema = z.object({
   requests: z.array(RequestSchema),

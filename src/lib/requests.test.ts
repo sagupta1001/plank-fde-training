@@ -1,16 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { query } from './db';
 import {
   createRequest,
   getRequest,
   listRequests,
   listNewestRequests,
-  RequestFiltersSchema,
-  updateRequestStatus,
+  updateRequest,
 } from './requests';
+
+beforeEach(async () => {
+  await query('DELETE FROM requests');
+});
 
 describe('requests', () => {
   it('should create and list requests', async () => {
-    const request = createRequest({
+    const request = await createRequest({
       title: '  New Request  ',
       details: '  Some details  ',
       team: 'Engineering',
@@ -22,14 +26,15 @@ describe('requests', () => {
     expect(request.team).toBe('Engineering');
     expect(request.priority).toBe('High');
     expect(request.status).toBe('Open');
-    expect(request.id).toBeDefined();
+    expect(request.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new Date(request.createdAt).toISOString()).toBe(request.createdAt);
 
     const requests = await listRequests();
     expect(requests).toContainEqual(request);
   });
 
-  it('should apply default values', () => {
-    const request = createRequest({
+  it('should apply default values', async () => {
+    const request = await createRequest({
       title: 'Minimal Request',
       details: 'Minimal details',
     });
@@ -38,31 +43,65 @@ describe('requests', () => {
     expect(request.priority).toBe('Medium');
   });
 
-  it('should reject invalid requests', () => {
-    expect(() =>
+  it('should reject invalid requests', async () => {
+    await expect(
       createRequest({
         title: '',
         details: '',
       })
-    ).toThrow();
+    ).rejects.toThrow();
+  });
+});
+
+describe('stored rows', () => {
+  it('are rejected when they do not match the WorkRequest schema', async () => {
+    const { id } = await createRequest({ title: 'Laptop', details: 'x' });
+    await query("UPDATE requests SET priority = 'Urgent' WHERE id = $1", [id]);
+
+    await expect(getRequest(id)).rejects.toThrow('priority');
+    await expect(listRequests()).rejects.toThrow('priority');
+    await expect(listNewestRequests()).rejects.toThrow('priority');
+    await expect(updateRequest(id, { status: 'Done' })).rejects.toThrow(
+      'priority'
+    );
   });
 });
 
 describe('listNewestRequests', () => {
   it('returns the most recently created request first', async () => {
-    const older = createRequest({ title: 'Older', details: 'x' });
-    const newer = createRequest({ title: 'Newer', details: 'x' });
+    const older = await createRequest({ title: 'Older', details: 'x' });
+    const newer = await createRequest({ title: 'Newer', details: 'x' });
 
     const ids = (await listNewestRequests()).map((r) => r.id);
-    expect(ids.slice(0, 2)).toEqual([newer.id, older.id]);
+    expect(ids).toEqual([newer.id, older.id]);
+  });
+
+  it('orders by creation date, then by the order they were added', async () => {
+    const add = async (createdAt: string) =>
+      (await createRequest({ title: 'Dated', details: 'x', createdAt })).id;
+    const newest = await add('2026-03-01T00:00:00.000Z');
+    const first = await add('2026-01-01T00:00:00.000Z');
+    const second = await add('2026-01-01T00:00:00.000Z');
+
+    expect((await listNewestRequests()).map((r) => r.id)).toEqual([
+      newest,
+      second,
+      first,
+    ]);
+    expect((await listRequests()).map((r) => r.id)).toEqual([
+      newest,
+      first,
+      second,
+    ]);
   });
 
   it('returns only requests matching every given filter', async () => {
-    const add = (team: string, status: 'Open' | 'Done') =>
-      createRequest({ title: 'Filtered', details: 'x', team }, status).id;
-    const financeOpen = add('finance', 'Open');
-    const financeDone = add('finance', 'Done');
-    const supportDone = add('support', 'Done');
+    const add = async (team: string, status: 'Open' | 'Done') =>
+      (await createRequest({ title: 'Filtered', details: 'x', team }, status))
+        .id;
+    const financeOpen = await add('finance', 'Open');
+    const financeDone = await add('finance', 'Done');
+    const supportDone = await add('support', 'Done');
 
     const ids = async (filters: Parameters<typeof listNewestRequests>[0]) =>
       (await listNewestRequests(filters)).map((r) => r.id);
@@ -76,42 +115,26 @@ describe('listNewestRequests', () => {
   });
 });
 
-describe('RequestFiltersSchema', () => {
-  it('keeps known values', () => {
-    const query = { team: 'finance', status: 'In Progress' };
-    expect(RequestFiltersSchema.parse(query)).toEqual(query);
-  });
-
-  it('ignores unknown, repeated and unrelated values', () => {
-    expect(
-      RequestFiltersSchema.parse({ team: 'nope', status: 'Done', page: '2' })
-    ).toEqual({ status: 'Done' });
-    expect(
-      RequestFiltersSchema.parse({ team: ['finance', 'support'], status: '' })
-    ).toEqual({});
-    expect(RequestFiltersSchema.parse({})).toEqual({});
-  });
-});
-
 describe('getRequest', () => {
   it('returns the request with the given id', async () => {
-    const request = createRequest({ title: 'Laptop', details: 'x' });
-    createRequest({ title: 'Monitor', details: 'x' });
+    const request = await createRequest({ title: 'Laptop', details: 'x' });
+    await createRequest({ title: 'Monitor', details: 'x' });
 
     expect(await getRequest(request.id)).toEqual(request);
   });
 
   it('returns undefined for an unknown id', async () => {
     expect(await getRequest('unknown')).toBeUndefined();
+    expect(await getRequest(crypto.randomUUID())).toBeUndefined();
   });
 });
 
-describe('updateRequestStatus', () => {
+describe('updateRequest', () => {
   it('changes only the status of the matching request', async () => {
-    const target = createRequest({ title: 'Target', details: 'x' });
-    const other = createRequest({ title: 'Other', details: 'x' });
+    const target = await createRequest({ title: 'Target', details: 'x' });
+    const other = await createRequest({ title: 'Other', details: 'x' });
 
-    const updated = updateRequestStatus(target.id, 'Done');
+    const updated = await updateRequest(target.id, { status: 'Done' });
 
     expect(updated).toEqual({ ...target, status: 'Done' });
     expect(await getRequest(target.id)).toEqual(updated);
@@ -119,7 +142,8 @@ describe('updateRequestStatus', () => {
   });
 
   it('returns undefined for an unknown ID', async () => {
-    expect(updateRequestStatus('missing', 'Done')).toBeUndefined();
-    expect(await getRequest('missing')).toBeUndefined();
+    const change = { status: 'Done' } as const;
+    expect(await updateRequest('missing', change)).toBeUndefined();
+    expect(await updateRequest(crypto.randomUUID(), change)).toBeUndefined();
   });
 });

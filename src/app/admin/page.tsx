@@ -4,7 +4,8 @@ import { PageTitle } from '@/components/page-title';
 import { RequestsTable } from '@/components/requests-table';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { listNewestRequests, STATUSES } from '@/lib/requests';
+import { STATUSES } from '@/lib/request-model';
+import { listNewestRequests } from '@/lib/requests';
 
 async function OverviewContent() {
   const requests = await listNewestRequests();

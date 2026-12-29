@@ -1,5 +1,5 @@
 import { Badge } from '@/components/ui/badge';
-import { PRIORITY_LABELS, type WorkRequest } from '@/lib/requests';
+import { PRIORITY_LABELS, type WorkRequest } from '@/lib/request-model';
 
 const priorityVariants = {
   Low: 'outline',

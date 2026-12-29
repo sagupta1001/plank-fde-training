@@ -25,6 +25,7 @@ A route is a folder containing three files:
 | 400  | The body is not valid JSON, or fails its schema (include the Zod `issues`)   |
 | 415  | The `Content-Type` of a request with a body is not `application/json`        |
 | 500  | The response failed its own schema (send a generic message, not the details) |
+| 503  | A service the route depends on, such as the database, is unreachable         |
 
 Error bodies have the shape `{ error, issues? }`.
 

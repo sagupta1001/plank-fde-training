@@ -1,9 +1,6 @@
 import { NextResponse } from 'next/server';
-import {
-  CreateRequestInputSchema,
-  createRequest,
-  listRequests,
-} from '@/lib/requests';
+import { CreateRequestInputSchema } from '@/lib/request-model';
+import { createRequest, listRequests } from '@/lib/requests';
 import {
   RequestsResponseSchema,
   CreateRequestResponseSchema,
@@ -52,7 +49,7 @@ export async function POST(req: Request) {
     return jsonError('Invalid request data', 400, result.error.issues);
   }
 
-  const newRequest = createRequest({
+  const newRequest = await createRequest({
     title: result.data.title,
     details: result.data.details,
     team: result.data.team,

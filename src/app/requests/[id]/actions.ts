@@ -3,11 +3,8 @@
 import { refresh } from 'next/cache';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
-import {
-  STATUSES,
-  updateRequestStatus,
-  type WorkRequest,
-} from '@/lib/requests';
+import { STATUSES, type WorkRequest } from '@/lib/request-model';
+import { updateRequest } from '@/lib/requests';
 
 const ChangeStatusSchema = z.object({
   id: z.string(),
@@ -21,7 +18,8 @@ export async function setStatus(
 ): Promise<void> {
   const change = ChangeStatusSchema.parse({ id, status });
 
-  if (!updateRequestStatus(change.id, change.status)) notFound();
+  const updated = await updateRequest(change.id, { status: change.status });
+  if (!updated) notFound();
 
   refresh();
 }

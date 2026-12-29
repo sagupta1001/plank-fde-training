@@ -1,6 +1,6 @@
 import { setStatus } from '@/app/requests/[id]/actions';
 import { Button } from '@/components/ui/button';
-import { STATUSES, type WorkRequest } from '@/lib/requests';
+import { STATUSES, type WorkRequest } from '@/lib/request-model';
 
 export interface StatusButtonsProps {
   request: Pick<WorkRequest, 'id' | 'status'>;

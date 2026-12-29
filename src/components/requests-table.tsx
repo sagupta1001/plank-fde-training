@@ -10,7 +10,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import type { WorkRequest } from '@/lib/requests';
+import type { WorkRequest } from '@/lib/request-model';
 
 export interface RequestsTableProps {
   requests: WorkRequest[];

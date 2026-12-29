@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button';
-import { STATUSES, TEAMS, type RequestFilters } from '@/lib/requests';
+import { STATUSES, TEAMS, type RequestFilters } from '@/lib/request-model';
 import { cn } from '@/lib/utils';
 
 const rows = [

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
-import type { WorkRequest } from '@/lib/requests';
+import type { WorkRequest } from '@/lib/request-model';
 import { RequestDetail } from './request-detail';
 
 const request: WorkRequest = {

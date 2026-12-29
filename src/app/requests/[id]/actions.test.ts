@@ -1,6 +1,8 @@
 import { refresh } from 'next/cache';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRequest, getRequest, type WorkRequest } from '@/lib/requests';
+import { query } from '@/lib/db';
+import { type WorkRequest } from '@/lib/request-model';
+import { createRequest, getRequest } from '@/lib/requests';
 import { setStatus } from './actions';
 
 vi.mock('next/cache', async (importOriginal) => ({
@@ -9,13 +11,13 @@ vi.mock('next/cache', async (importOriginal) => ({
 }));
 
 describe('setStatus', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.mocked(refresh).mockReset();
-    globalThis.__requests__ = [];
+    await query('DELETE FROM requests');
   });
 
   it('updates the status and refreshes the page', async () => {
-    const { id } = createRequest({ title: 'Laptop', details: 'x' });
+    const { id } = await createRequest({ title: 'Laptop', details: 'x' });
 
     await setStatus(id, 'In Progress');
 
@@ -24,7 +26,7 @@ describe('setStatus', () => {
   });
 
   it('rejects an unknown status without changing the request', async () => {
-    const { id } = createRequest({ title: 'Laptop', details: 'x' });
+    const { id } = await createRequest({ title: 'Laptop', details: 'x' });
 
     await expect(
       setStatus(id, 'Cancelled' as WorkRequest['status'])

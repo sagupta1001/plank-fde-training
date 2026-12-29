@@ -4,9 +4,9 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import {
   CreateRequestInputSchema,
-  createRequest,
   type CreateRequestInput,
-} from '@/lib/requests';
+} from '@/lib/request-model';
+import { createRequest } from '@/lib/requests';
 
 export type ActionState = {
   /** A failure that isn't tied to one field. */
@@ -34,14 +34,11 @@ export async function submitRequest(
   }
 
   try {
-    createRequest(result.data);
+    await createRequest(result.data);
   } catch (e: unknown) {
-    return {
-      values,
-      error:
-        'Failed to create request: ' +
-        (e instanceof Error ? e.message : 'Unknown error'),
-    };
+    // Database errors can name hosts and tables, so they stay in the server log.
+    console.error('Failed to create request', e);
+    return { values, error: 'Failed to create request. Please try again.' };
   }
 
   redirect('/requests');
