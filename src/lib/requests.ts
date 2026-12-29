@@ -59,17 +59,34 @@ export async function getRequest(id: string): Promise<WorkRequest | undefined> {
   return row && RequestSchema.parse(row);
 }
 
-/** Returns the updated request, or undefined when the ID is unknown. */
+/**
+ * Returns the updated request and the status it had before, or undefined when
+ * the ID is unknown.
+ */
 export async function updateRequest(
   id: string,
   { status }: Pick<WorkRequest, 'status'>
-): Promise<WorkRequest | undefined> {
+): Promise<
+  { request: WorkRequest; previousStatus: WorkRequest['status'] } | undefined
+> {
   if (!isRequestId(id)) return undefined;
   const [row] = await query(
-    `UPDATE requests SET status = $2 WHERE id = $1 RETURNING ${COLUMNS}`,
+    // The lock keeps another change from landing between the read and the write.
+    `UPDATE requests SET status = $2
+     FROM (
+       SELECT id AS old_id, status AS old_status
+       FROM requests WHERE id = $1 FOR UPDATE
+     ) AS old
+     WHERE id = old_id
+     RETURNING ${COLUMNS}, old_status AS "previousStatus"`,
     [id, status]
   );
-  return row && RequestSchema.parse(row);
+  return (
+    row && {
+      request: RequestSchema.parse(row),
+      previousStatus: RequestSchema.shape.status.parse(row.previousStatus),
+    }
+  );
 }
 
 export async function listNewestRequests({

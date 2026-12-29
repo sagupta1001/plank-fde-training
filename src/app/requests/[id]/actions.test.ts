@@ -29,9 +29,23 @@ describe('setStatus', () => {
     expect(vi.mocked(track).mock.calls).toEqual([
       [
         'request_status_changed',
-        { requestId: id, team: 'General', status: 'In Progress' },
+        {
+          requestId: id,
+          team: 'General',
+          status: 'In Progress',
+          previousStatus: 'Open',
+        },
       ],
     ]);
+  });
+
+  it('does not track a status that the request already had', async () => {
+    const { id } = await createRequest({ title: 'Laptop', details: 'x' });
+
+    await setStatus(id, 'Open');
+
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(track).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown status without changing the request', async () => {

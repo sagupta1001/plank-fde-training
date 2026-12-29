@@ -5,6 +5,7 @@ import { PageTitle } from '@/components/page-title';
 import { RequestFilterLinks } from '@/components/request-filter-links';
 import { RequestsTable } from '@/components/requests-table';
 import { buttonVariants } from '@/components/ui/button';
+import { Track } from '@/lib/analytics';
 import { RequestFiltersSchema } from '@/lib/request-model';
 import { listNewestRequests } from '@/lib/requests';
 
@@ -17,6 +18,7 @@ async function RequestsList({ searchParams }: RequestsPageProps) {
 
   return (
     <>
+      <Track event="request_list_viewed" properties={filters} />
       <RequestFilterLinks filters={filters} />
       <RequestsTable requests={await listNewestRequests(filters)} />
     </>

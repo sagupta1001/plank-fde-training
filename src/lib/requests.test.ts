@@ -136,8 +136,11 @@ describe('updateRequest', () => {
 
     const updated = await updateRequest(target.id, { status: 'Done' });
 
-    expect(updated).toEqual({ ...target, status: 'Done' });
-    expect(await getRequest(target.id)).toEqual(updated);
+    expect(updated).toEqual({
+      request: { ...target, status: 'Done' },
+      previousStatus: 'Open',
+    });
+    expect(await getRequest(target.id)).toEqual(updated?.request);
     expect(await getRequest(other.id)).toEqual(other);
   });
 

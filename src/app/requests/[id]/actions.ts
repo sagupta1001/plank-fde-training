@@ -22,10 +22,15 @@ export async function setStatus(
   const updated = await updateRequest(change.id, { status: change.status });
   if (!updated) notFound();
 
-  await track('request_status_changed', {
-    requestId: updated.id,
-    team: updated.team,
-    status: updated.status,
-  });
+  // A page that is out of date can offer the status that the request already has.
+  const { request, previousStatus } = updated;
+  if (request.status !== previousStatus) {
+    await track('request_status_changed', {
+      requestId: request.id,
+      team: request.team,
+      status: request.status,
+      previousStatus,
+    });
+  }
   refresh();
 }

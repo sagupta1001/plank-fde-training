@@ -17,17 +17,22 @@ setDefaultAutoSelectFamilyAttemptTimeout(1_000);
 export type AnalyticsEvent =
   | 'request_form_viewed'
   | 'request_submitted'
+  | 'request_list_viewed'
   | 'request_viewed'
   | 'request_status_changed';
 
-/** Names records, such as requestId. Never include what a person typed. */
-export type AnalyticsProperties = Record<string, string>;
+/**
+ * Names records, such as requestId. Never include what a person typed. A
+ * property that is undefined is not sent.
+ */
+export type AnalyticsProperties = Record<string, string | undefined>;
 
 async function send(
   apiKey: string,
   visitor: string,
   event: AnalyticsEvent,
-  properties: AnalyticsProperties
+  properties: AnalyticsProperties,
+  timestamp: string
 ): Promise<void> {
   try {
     const host = env.POSTHOG_HOST || DEFAULT_HOST;
@@ -38,7 +43,7 @@ async function send(
         api_key: apiKey,
         event,
         distinct_id: visitor,
-        timestamp: new Date().toISOString(),
+        timestamp,
         properties: {
           ...properties,
           // Keeps events anonymous: no person profile, and no location, which
@@ -74,7 +79,10 @@ export async function track(
   const apiKey = env.POSTHOG_KEY;
   if (!apiKey || !visitor) return;
 
-  after(() => send(apiKey, visitor, event, properties));
+  // Taken now, not when sending: after a submit, the list page's event can be
+  // sent first, which would put the steps of the funnel in the wrong order.
+  const timestamp = new Date().toISOString();
+  after(() => send(apiKey, visitor, event, properties, timestamp));
 }
 
 interface TrackProps {

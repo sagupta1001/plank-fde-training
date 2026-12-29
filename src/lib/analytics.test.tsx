@@ -63,6 +63,20 @@ describe('track', () => {
     });
   });
 
+  it('records when the event happened, not when it was sent', async () => {
+    vi.useFakeTimers({ now: new Date('2026-01-01T00:00:00Z') });
+    try {
+      await track('request_submitted', properties);
+      vi.setSystemTime(new Date('2026-01-01T00:00:05Z'));
+      await finishResponse();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body.timestamp).toBe('2026-01-01T00:00:00.000Z');
+  });
+
   it('uses POSTHOG_HOST when it is set', async () => {
     env.POSTHOG_HOST = 'https://eu.i.posthog.com';
     await track('request_form_viewed');
