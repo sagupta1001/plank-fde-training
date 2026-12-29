@@ -2,9 +2,11 @@
 
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
+import { track } from '@/lib/analytics';
 import {
   CreateRequestInputSchema,
   type CreateRequestInput,
+  type WorkRequest,
 } from '@/lib/request-model';
 import { createRequest } from '@/lib/requests';
 
@@ -33,13 +35,18 @@ export async function submitRequest(
     return { values, errors: z.flattenError(result.error).fieldErrors };
   }
 
+  let request: WorkRequest;
   try {
-    await createRequest(result.data);
+    request = await createRequest(result.data);
   } catch (e: unknown) {
     // Database errors can name hosts and tables, so they stay in the server log.
     console.error('Failed to create request', e);
     return { values, error: 'Failed to create request. Please try again.' };
   }
 
+  await track('request_submitted', {
+    requestId: request.id,
+    team: request.team,
+  });
   redirect('/requests');
 }

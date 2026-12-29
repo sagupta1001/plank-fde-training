@@ -3,6 +3,7 @@
 import { refresh } from 'next/cache';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
+import { track } from '@/lib/analytics';
 import { STATUSES, type WorkRequest } from '@/lib/request-model';
 import { updateRequest } from '@/lib/requests';
 
@@ -21,5 +22,10 @@ export async function setStatus(
   const updated = await updateRequest(change.id, { status: change.status });
   if (!updated) notFound();
 
+  await track('request_status_changed', {
+    requestId: updated.id,
+    team: updated.team,
+    status: updated.status,
+  });
   refresh();
 }

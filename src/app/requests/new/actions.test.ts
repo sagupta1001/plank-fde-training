@@ -1,9 +1,11 @@
 import { redirect } from 'next/navigation';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { track } from '@/lib/analytics';
 import * as db from '@/lib/db';
 import { listRequests } from '@/lib/requests';
 import { submitRequest } from './actions';
 
+vi.mock('@/lib/analytics', () => ({ track: vi.fn() }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
 
 const valid = {
@@ -24,13 +26,18 @@ function toFormData(values: Record<string, string>) {
 describe('submitRequest', () => {
   beforeEach(async () => {
     vi.mocked(redirect).mockReset();
+    vi.mocked(track).mockReset();
     await db.query('DELETE FROM requests');
   });
 
   it('stores a valid request and redirects to the list', async () => {
     await submitRequest(null, toFormData(valid));
 
-    expect(await listRequests()).toEqual([expect.objectContaining(valid)]);
+    const requests = await listRequests();
+    expect(requests).toEqual([expect.objectContaining(valid)]);
+    expect(vi.mocked(track).mock.calls).toEqual([
+      ['request_submitted', { requestId: requests[0].id, team: 'operations' }],
+    ]);
     expect(redirect).toHaveBeenCalledWith('/requests');
   });
 
@@ -44,6 +51,7 @@ describe('submitRequest', () => {
     });
     expect(state?.values).toEqual(values);
     expect(await listRequests()).toEqual([]);
+    expect(track).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
   });
 

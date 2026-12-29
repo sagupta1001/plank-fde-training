@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
@@ -6,6 +7,7 @@ import { Container } from '@/components/container';
 import { RequestDetail } from '@/components/request-detail';
 import { StatusButtons } from '@/components/status-buttons';
 import { buttonVariants } from '@/components/ui/button';
+import { track } from '@/lib/analytics';
 import { getRequest } from '@/lib/requests';
 
 interface RequestPageProps {
@@ -18,6 +20,16 @@ async function RequestContent({ params }: RequestPageProps) {
 
   if (!request) {
     notFound();
+  }
+
+  // A status change renders this page again, which is not another view. Only
+  // that request has a body, and so a content type. The next-action header is
+  // missing when the button is clicked before the page's JavaScript has loaded.
+  if (!(await headers()).has('content-type')) {
+    await track('request_viewed', {
+      requestId: request.id,
+      team: request.team,
+    });
   }
 
   return (

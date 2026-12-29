@@ -1,10 +1,12 @@
 import { refresh } from 'next/cache';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { track } from '@/lib/analytics';
 import { query } from '@/lib/db';
 import { type WorkRequest } from '@/lib/request-model';
 import { createRequest, getRequest } from '@/lib/requests';
 import { setStatus } from './actions';
 
+vi.mock('@/lib/analytics', () => ({ track: vi.fn() }));
 vi.mock('next/cache', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/cache')>()),
   refresh: vi.fn(),
@@ -13,6 +15,7 @@ vi.mock('next/cache', async (importOriginal) => ({
 describe('setStatus', () => {
   beforeEach(async () => {
     vi.mocked(refresh).mockReset();
+    vi.mocked(track).mockReset();
     await query('DELETE FROM requests');
   });
 
@@ -23,6 +26,12 @@ describe('setStatus', () => {
 
     expect((await getRequest(id))?.status).toBe('In Progress');
     expect(refresh).toHaveBeenCalledOnce();
+    expect(vi.mocked(track).mock.calls).toEqual([
+      [
+        'request_status_changed',
+        { requestId: id, team: 'General', status: 'In Progress' },
+      ],
+    ]);
   });
 
   it('rejects an unknown status without changing the request', async () => {
@@ -34,6 +43,7 @@ describe('setStatus', () => {
 
     expect((await getRequest(id))?.status).toBe('Open');
     expect(refresh).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
   });
 
   it('responds with not found for an unknown request', async () => {

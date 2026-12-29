@@ -1,6 +1,7 @@
-import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
+import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { query as runQuery } from '../lib/db';
+import { toJson, toResult } from './result.ts';
 
 const MAX_ROWS = 100;
 const SAMPLE_ROWS = 5;
@@ -25,39 +26,6 @@ const CONSTRAINTS = `
   JOIN pg_class t ON t.oid = c.conrelid
   WHERE c.connamespace = 'public'::regnamespace
   ORDER BY t.relname, c.conname`;
-
-function toJson(value: unknown): string {
-  return JSON.stringify(value, null, 2);
-}
-
-/** Says why a call failed, with the hint that Postgres adds to some errors. */
-function describeError(error: unknown): string {
-  if (!(error instanceof Error)) return String(error);
-  // When localhost refuses both IPv4 and IPv6, Node throws an AggregateError
-  // that has no message of its own.
-  if (error instanceof AggregateError && !error.message) {
-    return error.errors.map(describeError).join('; ');
-  }
-  const message = error.message || error.name;
-  return 'hint' in error && error.hint
-    ? `${message}\nHint: ${error.hint}`
-    : message;
-}
-
-/**
- * Runs a tool and returns its value as JSON. An error is returned as a result
- * too, not thrown, so that the model can read the reason and try again.
- */
-async function toResult(run: () => Promise<unknown>): Promise<CallToolResult> {
-  try {
-    return { content: [{ type: 'text', text: toJson(await run()) }] };
-  } catch (error) {
-    return {
-      isError: true,
-      content: [{ type: 'text', text: describeError(error) }],
-    };
-  }
-}
 
 /**
  * Makes Postgres stop at one row over the limit, which shows that there were
