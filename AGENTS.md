@@ -12,6 +12,7 @@ Use `pnpm` to execute the following commands:
 - **Formatting checks**: `pnpm run format:check`
 - **Type checking**: `pnpm run type:check`
 - **Complete pipeline**: `pnpm run check` (runs lint, format, type, and build)
+- **Live API tests**: `pnpm test:live`. Run it after changing `src/lib/providers.ts` or upgrading an AI SDK. It calls the real API, so it needs `ANTHROPIC_API_KEY` in `.env.local` and costs a little; `pnpm run check` leaves it out.
 
 # Development Conventions
 
