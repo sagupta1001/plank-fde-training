@@ -3,6 +3,7 @@ import { Container } from '@/components/container';
 import { buttonVariants } from '@/components/ui/button';
 
 const navLinks = [
+  { href: '/chat', label: 'Chat' },
   { href: '/requests', label: 'Requests' },
   { href: '/policies', label: 'Policies' },
   { href: '/admin', label: 'Admin' },

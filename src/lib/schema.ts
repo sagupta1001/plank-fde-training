@@ -22,4 +22,9 @@ export const schema: readonly string[] = [
     text text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
   )`,
+  `CREATE TABLE IF NOT EXISTS chat_usage (
+    key text PRIMARY KEY,
+    count integer NOT NULL,
+    expires_at timestamptz NOT NULL
+  )`,
 ];

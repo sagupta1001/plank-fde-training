@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 
 const navLinks = [
   { href: '/admin', label: 'Overview' },
+  { href: '/admin/assistant', label: 'Assistant' },
   { href: '/admin/settings', label: 'Settings' },
 ];
 

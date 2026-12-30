@@ -35,4 +35,27 @@ describe('Markdown', () => {
     );
     expect(container.querySelector('img')).toBeNull();
   });
+
+  it('highlights code in a block that can be copied', () => {
+    const { container } = render(
+      <Markdown>{'```ts\nconst a = 1;\n```'}</Markdown>
+    );
+    expect(container.querySelector('pre .hljs-keyword')).toHaveTextContent(
+      'const'
+    );
+    expect(
+      screen.getByRole('button', { name: 'Copy code' })
+    ).toBeInTheDocument();
+  });
+
+  it('links to an image instead of loading it', () => {
+    const { container } = render(
+      <Markdown>{'![Chart](https://example.com/a.png?q=secret)'}</Markdown>
+    );
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Chart' })).toHaveAttribute(
+      'href',
+      'https://example.com/a.png?q=secret'
+    );
+  });
 });

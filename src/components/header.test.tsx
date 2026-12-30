@@ -12,6 +12,10 @@ describe('Header', () => {
     expect(logoLink).toHaveAttribute('href', '/');
 
     // Assert navigation
+    expect(screen.getByRole('link', { name: 'Chat' })).toHaveAttribute(
+      'href',
+      '/chat'
+    );
     expect(screen.getByRole('link', { name: 'Requests' })).toHaveAttribute(
       'href',
       '/requests'
