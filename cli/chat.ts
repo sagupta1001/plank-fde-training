@@ -2,9 +2,13 @@
  * A chat with WorkBot in the terminal: `pnpm chat`. Replies and command output
  * go to stdout, and errors to stderr.
  */
-import { createInterface } from 'node:readline';
+import { createInterface, type Interface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
+import { closeDatabase } from '../src/lib/db.ts';
+import { env } from '../src/lib/env.ts';
+import { createLinks } from '../src/lib/links.ts';
+import { toPlainText } from '../src/lib/plain-text.ts';
 import { anthropic, EFFORTS, openai } from '../src/lib/providers.ts';
 import { research } from '../src/lib/research.ts';
 import { Session } from '../src/lib/session.ts';
@@ -131,33 +135,37 @@ function describeCall({ name, input, result, failed }: ToolCall) {
   return failed ? `${call} failed: ${result}` : call;
 }
 
-/** Prints text as it streams, and anything else on a dimmed line of its own. */
-function createPrinter() {
-  let lineStart = true;
-  const endLine = () => {
+let lineStart = true;
+
+/** Prints replies as they stream, and notes on dimmed lines of their own. */
+const printer = {
+  text(delta: string) {
+    const text = toPlainText(delta);
+    process.stdout.write(text);
+    if (text) lineStart = text.endsWith('\n');
+  },
+  note(line: string) {
+    printer.endLine();
+    console.log(dim(toPlainText(line)));
+  },
+  endLine() {
     if (!lineStart) process.stdout.write('\n');
     lineStart = true;
-  };
-  return {
-    text(delta: string) {
-      process.stdout.write(delta);
-      if (delta) lineStart = delta.endsWith('\n');
-    },
-    note(line: string) {
-      endLine();
-      console.log(dim(line));
-    },
-    endLine,
-  };
-}
+  },
+};
 
 async function reply(session: Session, question: string) {
-  const printer = createPrinter();
   try {
-    await session.send(question, {
+    const { truncated } = await session.send(question, {
       text: printer.text,
       tool: (call) => printer.note(describeCall(call)),
+      usage: () => {},
     });
+    if (truncated) {
+      printer.note(
+        'The reply was cut off by a limit, so anything it was about to do was not done. A higher --max-tokens may help.'
+      );
+    }
   } finally {
     printer.endLine();
   }
@@ -166,7 +174,6 @@ async function reply(session: Session, question: string) {
 /** Runs the research chain, and keeps only its question and answer. */
 async function runResearch(session: Session, question: string) {
   if (!question) throw new Error('Usage: /research <question>');
-  const printer = createPrinter();
   const used = { input: 0, output: 0 };
   try {
     const answer = await research(question, session.provider, {
@@ -188,20 +195,25 @@ async function runResearch(session: Session, question: string) {
   }
 }
 
+/** Asks whether WorkBot may open an address. Without a terminal, it may not. */
+function askToOpen(lines: Interface, url: string): Promise<boolean> {
+  if (!process.stdin.isTTY) return Promise.resolve(false);
+  printer.note(
+    `WorkBot wants to open a link that came from neither you nor a search:\n${url}`
+  );
+  return new Promise((resolve) => {
+    // Ctrl+D closes the input without an answer.
+    const refuse = () => resolve(false);
+    lines.once('close', refuse);
+    lines.question('Open it? [y/N] ', (answer) => {
+      lines.off('close', refuse);
+      resolve(/^y(es)?$/i.test(answer.trim()));
+    });
+  });
+}
+
 async function chat() {
   const flags = readFlags();
-  const session = new Session({
-    provider: findProvider(flags.provider)!,
-    model: flags.model,
-    system: SYSTEM_PROMPT,
-    settings: {
-      maxTokens: flags['max-tokens'],
-      effort: flags.effort,
-      temperature: flags.temperature,
-      tools: createTools(),
-    },
-  });
-
   const interactive = process.stdin.isTTY;
   const lines = createInterface({
     input: process.stdin,
@@ -213,6 +225,26 @@ async function chat() {
   // Without this, Ctrl+C during a reply would wait for the reply to finish.
   lines.on('SIGINT', () => process.exit(130));
 
+  const links = createLinks(async (url) =>
+    closed ? false : askToOpen(lines, url)
+  );
+  const session = new Session({
+    provider: findProvider(flags.provider)!,
+    model: flags.model,
+    system: SYSTEM_PROMPT,
+    settings: {
+      maxTokens: flags['max-tokens'],
+      effort: flags.effort,
+      temperature: flags.temperature,
+      tools: createTools({
+        links,
+        // Without a URL, the database is a folder that only one process can
+        // have open, and the web app may be using it.
+        notes: Boolean(env.DATABASE_URL),
+      }),
+    },
+  });
+
   const prompt = () => {
     // Ctrl+D during a reply closes the input, and prompting then would throw.
     if (interactive && !closed) lines.prompt();
@@ -223,6 +255,7 @@ async function chat() {
     const line = input.trim();
     if (line === '/exit') break;
     try {
+      if (!line.startsWith('/')) links.trust(line);
       const researching = /^\/research(?:\s+(.*))?$/.exec(line);
       if (researching) {
         await runResearch(session, researching[1] ?? '');
@@ -232,11 +265,12 @@ async function chat() {
         await reply(session, line);
       }
     } catch (error) {
-      console.error(`Error: ${errorText(error)}`);
+      console.error(toPlainText(`Error: ${errorText(error)}`));
     }
     prompt();
   }
   lines.close();
+  await closeDatabase();
 }
 
 chat();

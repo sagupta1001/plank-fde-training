@@ -10,6 +10,9 @@ const MAX_SEARCHES = 3;
 /** Room for any thinking too, because it counts towards the limit. */
 const MAX_TOKENS = 16_000;
 
+/** A citation such as [2] or [1, 2]. Many web pages number notes like this. */
+const CITATION = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
+
 export type ResearchEvents = {
   /** Says what the chain is about to do. */
   step(message: string): void;
@@ -65,7 +68,7 @@ export async function research(
 ): Promise<string> {
   const ask: Ask = async (model, system, messages, onText) => {
     let reply = '';
-    const usage = await provider.stream(
+    const { truncated } = await provider.stream(
       { model: model.id, system, messages, maxTokens: MAX_TOKENS },
       {
         text: (delta) => {
@@ -73,9 +76,10 @@ export async function research(
           onText?.(delta);
         },
         tool: () => {},
+        usage: (usage) => on.spend(model, usage),
       }
     );
-    on.spend(model, usage);
+    if (truncated) throw new Error(`${model.id} was cut off by a limit`);
     if (!reply.trim()) throw new Error(`${model.id} gave an empty reply`);
     return reply.trim();
   };
@@ -97,7 +101,9 @@ export async function research(
       const facts = await ask(provider.large, EXTRACT_PROMPT, [
         { role: 'user', content },
       ]);
-      return `Source [${source.number}]: ${source.title} (${source.location})\n${facts}`;
+      // Any other number would credit these facts to another source.
+      const own = facts.replace(CITATION, `[${source.number}]`);
+      return `Source [${source.number}]: ${source.title} (${source.location})\n${own}`;
     })
   );
 
@@ -122,7 +128,7 @@ export async function research(
 
 function listCited(answer: string, sources: Source[]): string {
   const cited = new Set(
-    [...answer.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)].flatMap(([, numbers]) =>
+    [...answer.matchAll(CITATION)].flatMap(([, numbers]) =>
       numbers.split(',').map(Number)
     )
   );
@@ -241,9 +247,9 @@ async function collectSources(
     found.push(
       ...(await Promise.all(
         [...pages.values()].map(async (result) => ({
-          title: result.title,
+          title: result.title.replace(CITATION, ''),
           location: result.url,
-          content: await readResult(result, on),
+          content: (await readResult(result, on)).replace(CITATION, ''),
         }))
       ))
     );

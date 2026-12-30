@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { query } from './db';
+import { closeDatabase, query } from './db';
 import { env } from './env';
 import { schema } from './schema';
 
@@ -59,5 +59,16 @@ describe('opening the database', () => {
       env.DATABASE_URL = DATABASE_URL;
     }
     expect(await query('SELECT 1 AS one')).toEqual([{ one: 1 }]);
+  });
+});
+
+describe('closeDatabase', () => {
+  it('closes an open database, and the next query opens a new one', async () => {
+    await query("INSERT INTO requests (title, details) VALUES ('a', 'b')");
+    await closeDatabase();
+    // Does nothing the second time.
+    await closeDatabase();
+    // The test database is in memory, so a new one is empty.
+    expect(await query('SELECT * FROM requests')).toEqual([]);
   });
 });

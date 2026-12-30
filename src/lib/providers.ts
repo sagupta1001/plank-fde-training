@@ -45,6 +45,13 @@ export type StreamEvents = {
   text(delta: string): void;
   /** Each tool call, once it has run. */
   tool(call: ToolCall): void;
+  /** What each round used, as it ends, so a later failure cannot hide it. */
+  usage(usage: Usage): void;
+};
+
+export type Outcome = {
+  /** True when a limit cut the reply off. A call it was making never ran. */
+  truncated: boolean;
 };
 
 export type Provider = {
@@ -57,9 +64,8 @@ export type Provider = {
   large: Model;
   /**
    * Streams one reply, and runs the tools that the model calls on the way.
-   * Resolves with the usage of every round added up.
    */
-  stream(completion: Completion, events: StreamEvents): Promise<Usage>;
+  stream(completion: Completion, events: StreamEvents): Promise<Outcome>;
 };
 
 type ProviderOptions = { apiKey?: string; fetch?: typeof fetch };
@@ -108,7 +114,6 @@ export function anthropic(options: ProviderOptions = {}): Provider {
         input_schema: z.toJSONSchema(input) as Anthropic.Tool.InputSchema,
       }));
       const messages = completion.messages.flatMap(toAnthropic);
-      const total: Usage = { inputTokens: 0, outputTokens: 0 };
 
       for (let round = 1; ; round += 1) {
         const { content, stop_reason, usage } = await client.messages
@@ -126,12 +131,14 @@ export function anthropic(options: ProviderOptions = {}): Provider {
           .on('text', (text) => events.text(text))
           .finalMessage();
 
-        // Anthropic counts cached input separately, and OpenAI does not.
-        total.inputTokens +=
-          usage.input_tokens +
-          (usage.cache_creation_input_tokens ?? 0) +
-          (usage.cache_read_input_tokens ?? 0);
-        total.outputTokens += usage.output_tokens;
+        events.usage({
+          // Anthropic counts cached input separately, and OpenAI does not.
+          inputTokens:
+            usage.input_tokens +
+            (usage.cache_creation_input_tokens ?? 0) +
+            (usage.cache_read_input_tokens ?? 0),
+          outputTokens: usage.output_tokens,
+        });
 
         // A refusal is a successful response, often with no text at all.
         if (stop_reason === 'refusal') {
@@ -139,7 +146,13 @@ export function anthropic(options: ProviderOptions = {}): Provider {
         }
         // Any other reason ends the turn. After max_tokens, the content can
         // hold a call whose input was cut off, which must never run.
-        if (stop_reason !== 'tool_use' || round === MAX_ROUNDS) return total;
+        if (stop_reason !== 'tool_use' || round === MAX_ROUNDS) {
+          return {
+            truncated:
+              stop_reason === 'max_tokens' ||
+              stop_reason === 'model_context_window_exceeded',
+          };
+        }
 
         const results = await Promise.all(
           content
@@ -225,7 +238,6 @@ export function openai(options: ProviderOptions = {}): Provider {
         strict: true,
       }));
       const input = completion.messages.flatMap(toOpenAI);
-      const total: Usage = { inputTokens: 0, outputTokens: 0 };
 
       for (let round = 1; ; round += 1) {
         const stream = await client.responses.create({
@@ -247,18 +259,17 @@ export function openai(options: ProviderOptions = {}): Provider {
           events.text(text)
         );
         if (!usage) throw new Error('OpenAI did not report token usage');
-        total.inputTokens += usage.input_tokens;
-        total.outputTokens += usage.output_tokens;
+        events.usage({
+          inputTokens: usage.input_tokens,
+          outputTokens: usage.output_tokens,
+        });
 
         // An incomplete response can hold a call whose arguments were cut off,
         // which must never run.
         const calls = output.filter((item) => item.type === 'function_call');
-        if (
-          status === 'incomplete' ||
-          calls.length === 0 ||
-          round === MAX_ROUNDS
-        ) {
-          return total;
+        const truncated = status === 'incomplete';
+        if (truncated || calls.length === 0 || round === MAX_ROUNDS) {
+          return { truncated };
         }
 
         const results = await Promise.all(

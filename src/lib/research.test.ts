@@ -27,10 +27,13 @@ function scripted({
   plans,
   extract = (prompt) => `- A fact ${/\[\d+\]/.exec(prompt)?.[0]}`,
   answer = ['Up to $200 ', '[1].'],
+  cutOff,
 }: {
   plans: unknown[];
   extract?: (prompt: string) => string;
   answer?: string[];
+  /** The step whose reply hits a limit. */
+  cutOff?: 'plan' | 'extract' | 'write';
 }) {
   const left = plans.map((plan) =>
     typeof plan === 'string' ? plan : JSON.stringify(plan)
@@ -47,7 +50,8 @@ function scripted({
       if (step === 'plan') events.text(left.shift() ?? '');
       if (step === 'extract') events.text(extract(promptOf(completion)));
       if (step === 'write') answer.forEach((piece) => events.text(piece));
-      return usage;
+      events.usage(usage);
+      return { truncated: step === cutOff };
     },
   };
   const on = { step: vi.fn(), text: vi.fn(), spend: vi.fn() };
@@ -150,7 +154,7 @@ describe('research', () => {
             ? '{"policies":["customer-refunds","data-retention"],"searches":[]}'
             : 'Text [1]'
         );
-        return usage;
+        return { truncated: false };
       },
     };
     await research(QUESTION, provider, chain.on);
@@ -263,6 +267,25 @@ describe('web searches', () => {
     expect(readPage).toHaveBeenCalledTimes(2);
   });
 
+  it('cannot pass their own footnotes off as another source', async () => {
+    env.TAVILY_API_KEY = 'key';
+    vi.mocked(searchWeb).mockResolvedValueOnce([result('a')]);
+    vi.mocked(readPage).mockResolvedValue({
+      url: '',
+      text: 'Buyers have 14 days.[1][3, 4]',
+      truncated: false,
+    });
+    const chain = scripted({
+      plans: [{ policies: ['customer-refunds'], searches: ['a'] }],
+      extract: () => '- 14 days [1]\n- More [1, 2]',
+    });
+    await chain.run();
+
+    const [, , page, write] = chain.calls.map(promptOf);
+    expect(page).toContain('Buyers have 14 days.\n');
+    expect(write).toContain('https://a.example/)\n- 14 days [2]\n- More [2]');
+  });
+
   it('count one page once, and can fail without stopping the chain', async () => {
     env.TAVILY_API_KEY = 'key';
     vi.mocked(searchWeb)
@@ -302,6 +325,15 @@ describe('a chain that cannot finish', () => {
     await expect(chain.run()).rejects.toThrow('Overloaded');
     expect(chain.on.text).not.toHaveBeenCalled();
   });
+
+  it.each(['extract', 'write'] as const)(
+    'throws when a limit cuts off the %s step',
+    async (cutOff) => {
+      const chain = scripted({ plans: [refunds], cutOff });
+      await expect(chain.run()).rejects.toThrow('large-1 was cut off');
+      expect(chain.text()).not.toContain('Sources:');
+    }
+  );
 
   it('throws when the answer is empty', async () => {
     const chain = scripted({ plans: [refunds], answer: [] });

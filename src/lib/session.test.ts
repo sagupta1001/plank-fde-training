@@ -7,7 +7,8 @@ function fakeProvider(name: string, models: Provider['models']) {
   const stream = vi.fn<Provider['stream']>(async (_completion, events) => {
     events.text(`Hello `);
     events.text(`from ${name}`);
-    return { inputTokens: 1_000, outputTokens: 100 };
+    events.usage({ inputTokens: 1_000, outputTokens: 100 });
+    return { truncated: false };
   });
   return { name, models, small: models[0], large: models[0], stream };
 }
@@ -30,7 +31,11 @@ const newSession = (provider: Provider, model?: string) =>
     settings: { maxTokens: 500, effort: 'low' },
   });
 
-const ignore: StreamEvents = { text: () => {}, tool: () => {} };
+const ignore: StreamEvents = {
+  text: () => {},
+  tool: () => {},
+  usage: () => {},
+};
 
 describe('send', () => {
   it('streams the reply, and sends the prompt and settings', async () => {
@@ -77,13 +82,42 @@ describe('send', () => {
     });
     await expect(session.send('Two', ignore)).rejects.toThrow('Overloaded');
     expect(session.messages).toEqual(before);
-    expect(session.turns).toHaveLength(1);
+    expect(session.calls).toHaveLength(1);
 
     await session.send('Three', ignore);
     expect(provider.stream.mock.calls[2][0].messages).toEqual([
       ...before,
       { role: 'user', content: 'Three' },
     ]);
+  });
+
+  it('marks a reply that was cut off, for the user and the model', async () => {
+    const provider = cheap();
+    provider.stream.mockImplementationOnce(async (_completion, events) => {
+      events.text('I will save that.');
+      return { truncated: true };
+    });
+    const session = newSession(provider);
+    expect(await session.send('Save it', ignore)).toEqual({ truncated: true });
+    expect(session.messages[1]).toEqual({
+      role: 'assistant',
+      content: expect.stringMatching(/^I will save that\.\n\n\[.*cut off/),
+    });
+  });
+
+  it('counts the rounds before a failure', async () => {
+    const provider = cheap();
+    provider.stream.mockImplementationOnce(async (_completion, events) => {
+      events.usage({ inputTokens: 1_000, outputTokens: 0 });
+      events.usage({ inputTokens: 2_000, outputTokens: 0 });
+      throw new Error('Overloaded');
+    });
+    const session = newSession(provider);
+    await expect(session.send('Hi', ignore)).rejects.toThrow('Overloaded');
+    expect(session.cost()).toMatchObject({
+      inputTokens: 3_000,
+      dollars: 0.003,
+    });
   });
 
   describe('with a tool call', () => {
@@ -103,7 +137,7 @@ describe('send', () => {
         events.tool(call);
         events.tool(call);
         events.text('Done.');
-        return { inputTokens: 1, outputTokens: 1 };
+        return { truncated: false };
       });
       const session = newSession(provider);
       const tool = vi.fn();
@@ -139,7 +173,8 @@ describe('send', () => {
       const provider = cheap();
       provider.stream.mockImplementationOnce(async (_completion, events) => {
         events.tool(call);
-        return { inputTokens: 5, outputTokens: 7 };
+        events.usage({ inputTokens: 5, outputTokens: 7 });
+        return { truncated: false };
       });
       const session = newSession(provider);
       await expect(session.send('Note this', ignore)).rejects.toThrow('empty');
@@ -150,7 +185,10 @@ describe('send', () => {
 
   it('counts an empty reply, but keeps it out of the history', async () => {
     const provider = cheap();
-    provider.stream.mockResolvedValueOnce({ inputTokens: 5, outputTokens: 7 });
+    provider.stream.mockImplementationOnce(async (_completion, events) => {
+      events.usage({ inputTokens: 5, outputTokens: 7 });
+      return { truncated: true };
+    });
     const session = newSession(provider);
 
     await expect(session.send('Hi', ignore)).rejects.toThrow('empty');

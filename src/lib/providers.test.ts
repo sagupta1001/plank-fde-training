@@ -9,6 +9,7 @@ import {
   openai,
   type Completion,
   type StreamEvents,
+  type Usage,
 } from './providers';
 import { tool, type ToolCall } from './tools';
 
@@ -26,7 +27,11 @@ const completion: Completion = {
   maxTokens: 500,
 };
 
-const ignore: StreamEvents = { text: () => {}, tool: () => {} };
+const ignore: StreamEvents = {
+  text: () => {},
+  tool: () => {},
+  usage: () => {},
+};
 
 const multiply = vi.fn(async ({ a, b }: { a: number; b: number }) => {
   if (a === 0) throw new Error('Nothing to multiply');
@@ -182,14 +187,20 @@ describe('anthropic', () => {
   it('streams text in order and takes usage from the final event', async () => {
     const fetch = fakeFetch([...reply, ...end('end_turn')]);
     const texts: string[] = [];
+    const used: Usage[] = [];
 
-    const usage = await anthropic({ apiKey: 'key', fetch }).stream(completion, {
-      ...ignore,
-      text: (delta) => texts.push(delta),
-    });
+    const outcome = await anthropic({ apiKey: 'key', fetch }).stream(
+      completion,
+      {
+        ...ignore,
+        text: (delta) => texts.push(delta),
+        usage: (usage) => used.push(usage),
+      }
+    );
 
     expect(texts).toEqual(['Good', ', ', 'thanks']);
-    expect(usage).toEqual({ inputTokens: 32, outputTokens: 42 });
+    expect(used).toEqual([{ inputTokens: 32, outputTokens: 42 }]);
+    expect(outcome).toEqual({ truncated: false });
   });
 
   it('sends the completion in the request body', async () => {
@@ -225,6 +236,18 @@ describe('anthropic', () => {
       )
     ).rejects.toThrow('temperature');
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('reports the usage of a round before a later one fails', async () => {
+    const fetch = fakeFetch(calling('tool_use', '{"a":6,"b":7}'), reply);
+    const usage = vi.fn();
+    await expect(
+      anthropic({ apiKey: 'key', fetch }).stream(
+        { ...completion, tools },
+        { ...ignore, usage }
+      )
+    ).rejects.toThrow();
+    expect(usage.mock.calls).toEqual([[{ inputTokens: 32, outputTokens: 42 }]]);
   });
 
   it('throws when Claude refuses', async () => {
@@ -298,15 +321,22 @@ describe('anthropic', () => {
     );
     const text: string[] = [];
     const calls: ToolCall[] = [];
-    const usage = await anthropic({ apiKey: 'key', fetch }).stream(
+    const used: Usage[] = [];
+    const outcome = await anthropic({ apiKey: 'key', fetch }).stream(
       { ...completion, tools },
-      { text: (delta) => text.push(delta), tool: (call) => calls.push(call) }
+      {
+        text: (delta) => text.push(delta),
+        tool: (call) => calls.push(call),
+        usage: (u) => used.push(u),
+      }
     );
 
     expect(text).toEqual(['Let me see', 'Good', ', ', 'thanks']);
     expect(calls).toHaveLength(3);
     expect(calls).toEqual(expect.arrayContaining(expectedCalls));
-    expect(usage).toEqual({ inputTokens: 64, outputTokens: 84 });
+    const round = { inputTokens: 32, outputTokens: 42 };
+    expect(used).toEqual([round, round]);
+    expect(outcome).toEqual({ truncated: false });
     expect(fetch).toHaveBeenCalledTimes(2);
 
     expect(sentRequest(fetch).body).toMatchObject({
@@ -363,7 +393,7 @@ describe('anthropic', () => {
     async (json) => {
       const fetch = fakeFetch(calling('max_tokens', json));
       const onTool = vi.fn();
-      const usage = await anthropic({ apiKey: 'key', fetch }).stream(
+      const outcome = await anthropic({ apiKey: 'key', fetch }).stream(
         { ...completion, tools },
         { ...ignore, tool: onTool }
       );
@@ -371,7 +401,7 @@ describe('anthropic', () => {
       expect(multiply).not.toHaveBeenCalled();
       expect(onTool).not.toHaveBeenCalled();
       expect(fetch).toHaveBeenCalledOnce();
-      expect(usage).toEqual({ inputTokens: 32, outputTokens: 42 });
+      expect(outcome).toEqual({ truncated: true });
     }
   );
 
@@ -480,14 +510,19 @@ describe('openai', () => {
   ])('streams text in order and takes usage from $type', async (finalEvent) => {
     const fetch = fakeFetch([...reply, finalEvent]);
     const texts: string[] = [];
+    const used: Usage[] = [];
 
-    const usage = await openai({ apiKey: 'key', fetch }).stream(completion, {
+    const outcome = await openai({ apiKey: 'key', fetch }).stream(completion, {
       ...ignore,
       text: (delta) => texts.push(delta),
+      usage: (usage) => used.push(usage),
     });
 
     expect(texts).toEqual(['Good', ', ', 'thanks']);
-    expect(usage).toEqual({ inputTokens: 20, outputTokens: 42 });
+    expect(used).toEqual([{ inputTokens: 20, outputTokens: 42 }]);
+    expect(outcome).toEqual({
+      truncated: finalEvent.type === 'response.incomplete',
+    });
   });
 
   it('sends the completion in the request body', async () => {
@@ -603,14 +638,21 @@ describe('openai', () => {
       [...reply, completed]
     );
     const calls: ToolCall[] = [];
-    const usage = await openai({ apiKey: 'key', fetch }).stream(
+    const used: Usage[] = [];
+    const outcome = await openai({ apiKey: 'key', fetch }).stream(
       { ...completion, tools },
-      { ...ignore, tool: (call) => calls.push(call) }
+      {
+        ...ignore,
+        tool: (call) => calls.push(call),
+        usage: (u) => used.push(u),
+      }
     );
 
     expect(calls).toHaveLength(3);
     expect(calls).toEqual(expect.arrayContaining(expectedCalls));
-    expect(usage).toEqual({ inputTokens: 40, outputTokens: 84 });
+    const round = { inputTokens: 20, outputTokens: 42 };
+    expect(used).toEqual([round, round]);
+    expect(outcome).toEqual({ truncated: false });
     expect(fetch).toHaveBeenCalledTimes(2);
 
     expect(sentRequest(fetch).body).toMatchObject({
@@ -693,10 +735,11 @@ describe('openai', () => {
         },
       ]);
       const onTool = vi.fn();
-      await openai({ apiKey: 'key', fetch }).stream(
+      const outcome = await openai({ apiKey: 'key', fetch }).stream(
         { ...completion, tools },
         { ...ignore, tool: onTool }
       );
+      expect(outcome).toEqual({ truncated: true });
       expect(multiply).not.toHaveBeenCalled();
       expect(onTool).not.toHaveBeenCalled();
       expect(fetch).toHaveBeenCalledOnce();

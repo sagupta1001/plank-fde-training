@@ -4,7 +4,10 @@ import { env } from './env';
 import { schema } from './schema';
 
 type Row = Record<string, unknown>;
-type RunQuery = (text: string, params: unknown[]) => Promise<Row[]>;
+type Database = {
+  (text: string, params: unknown[]): Promise<Row[]>;
+  close(): Promise<void>;
+};
 
 const MEMORY_URL = 'memory://';
 const LOCAL_DATA_DIR = '.data/pg';
@@ -16,10 +19,10 @@ const SCHEMA_LOCK_ID = 7_265_001;
 // hot reloads create new ones. An embedded database can only be open once, and
 // only in one process.
 declare global {
-  var __database__: Promise<RunQuery> | undefined;
+  var __database__: Promise<Database> | undefined;
 }
 
-async function openPostgres(url: string): Promise<RunQuery> {
+async function openPostgres(url: string): Promise<Database> {
   // Without onnotice, every "already exists, skipping" notice is logged.
   const sql = postgres(url, { onnotice: () => {} });
   try {
@@ -34,7 +37,7 @@ async function openPostgres(url: string): Promise<RunQuery> {
     throw error;
   }
 
-  return async (text, params) => [
+  const run = async (text: string, params: unknown[]) => [
     // simple: false refuses several statements in one string, as PGlite does.
     ...(await sql.unsafe<Row[]>(
       text,
@@ -44,9 +47,10 @@ async function openPostgres(url: string): Promise<RunQuery> {
       }
     )),
   ];
+  return Object.assign(run, { close: () => sql.end({ timeout: 5 }) });
 }
 
-async function openPGlite(dataDir: string): Promise<RunQuery> {
+async function openPGlite(dataDir: string): Promise<Database> {
   // Imported here so that it is never loaded when a Postgres URL is set.
   const { PGlite, types } = await import('@electric-sql/pglite');
   if (dataDir !== MEMORY_URL) await mkdir(dataDir, { recursive: true });
@@ -64,10 +68,12 @@ async function openPGlite(dataDir: string): Promise<RunQuery> {
     throw error;
   }
 
-  return async (text, params) => (await db.query<Row>(text, params)).rows;
+  const run = async (text: string, params: unknown[]) =>
+    (await db.query<Row>(text, params)).rows;
+  return Object.assign(run, { close: () => db.close() });
 }
 
-async function open(url: string | undefined): Promise<RunQuery> {
+async function open(url: string | undefined): Promise<Database> {
   if (!url) return openPGlite(LOCAL_DATA_DIR);
   if (url === MEMORY_URL) return openPGlite(MEMORY_URL);
   if (/^postgres(ql)?:\/\//.test(url)) return openPostgres(url);
@@ -91,4 +97,14 @@ export async function query(
   });
   const run = await globalThis.__database__;
   return run(text, params);
+}
+
+/**
+ * Closes the database if it was opened. A script must call this before it ends,
+ * because an open connection keeps the process running.
+ */
+export async function closeDatabase(): Promise<void> {
+  const database = globalThis.__database__;
+  globalThis.__database__ = undefined;
+  await (await database)?.close();
 }

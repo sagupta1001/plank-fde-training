@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
-import { anthropic, openai } from './providers';
+import { anthropic, openai, type Usage } from './providers';
 import { createTools, type ToolCall } from './tools';
 
 it('streams a real reply from Claude, with its usage', async () => {
   let reply = '';
-  const usage = await anthropic().stream(
+  const used: Usage[] = [];
+  await anthropic().stream(
     {
       model: 'claude-haiku-5-5',
       system: 'Answer in one word.',
@@ -18,12 +19,14 @@ it('streams a real reply from Claude, with its usage', async () => {
         reply += delta;
       },
       tool: () => {},
+      usage: (usage) => used.push(usage),
     }
   );
 
   expect(reply.toLowerCase()).toContain('blue');
-  expect(usage.inputTokens).toBeGreaterThan(0);
-  expect(usage.outputTokens).toBeGreaterThan(0);
+  expect(used).toHaveLength(1);
+  expect(used[0].inputTokens).toBeGreaterThan(0);
+  expect(used[0].outputTokens).toBeGreaterThan(0);
 });
 
 const smallModels = [
@@ -51,6 +54,7 @@ it.each(smallModels)(
           console.log(model, call);
           calls.push(call);
         },
+        usage: () => {},
       }
     );
 
@@ -106,6 +110,7 @@ it.each(smallModels)(
           reply += delta;
         },
         tool: () => {},
+        usage: () => {},
       }
     );
     expect(reply).toContain('QX-88');
