@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Provider } from './providers';
+import type { Provider, StreamEvents } from './providers';
 import { Session } from './session';
 
 /** Replies in two pieces, and uses 1,000 tokens in and 100 out each time. */
 function fakeProvider(name: string, models: Provider['models']) {
-  const stream = vi.fn<Provider['stream']>(async (_completion, onText) => {
-    onText(`Hello `);
-    onText(`from ${name}`);
+  const stream = vi.fn<Provider['stream']>(async (_completion, events) => {
+    events.text(`Hello `);
+    events.text(`from ${name}`);
     return { inputTokens: 1_000, outputTokens: 100 };
   });
-  return { name, models, stream };
+  return { name, models, small: models[0], large: models[0], stream };
 }
 
 const cheap = () =>
@@ -30,13 +30,16 @@ const newSession = (provider: Provider, model?: string) =>
     settings: { maxTokens: 500, effort: 'low' },
   });
 
-const ignore = () => {};
+const ignore: StreamEvents = { text: () => {}, tool: () => {} };
 
 describe('send', () => {
   it('streams the reply, and sends the prompt and settings', async () => {
     const provider = cheap();
     const pieces: string[] = [];
-    await newSession(provider).send('Hi', (text) => pieces.push(text));
+    await newSession(provider).send('Hi', {
+      ...ignore,
+      text: (delta) => pieces.push(delta),
+    });
 
     expect(pieces).toEqual(['Hello ', 'from cheap']);
     expect(provider.stream.mock.calls[0][0]).toEqual({
@@ -68,8 +71,8 @@ describe('send', () => {
     await session.send('One', ignore);
     const before = [...session.messages];
 
-    provider.stream.mockImplementationOnce(async (_completion, onText) => {
-      onText('Hel');
+    provider.stream.mockImplementationOnce(async (_completion, events) => {
+      events.text('Hel');
       throw new Error('Overloaded');
     });
     await expect(session.send('Two', ignore)).rejects.toThrow('Overloaded');
@@ -81,6 +84,68 @@ describe('send', () => {
       ...before,
       { role: 'user', content: 'Three' },
     ]);
+  });
+
+  describe('with a tool call', () => {
+    const call = {
+      name: 'save_note',
+      input: {},
+      result: 'Saved',
+      failed: false,
+    };
+    const question = { role: 'user', content: 'Note this' };
+
+    it('shows the next turn the call, between the text around it', async () => {
+      const provider = cheap();
+      provider.stream.mockImplementationOnce(async (_completion, events) => {
+        events.text('Let me ');
+        events.text('save it.');
+        events.tool(call);
+        events.tool(call);
+        events.text('Done.');
+        return { inputTokens: 1, outputTokens: 1 };
+      });
+      const session = newSession(provider);
+      const tool = vi.fn();
+      await session.send('Note this', { ...ignore, tool });
+      await session.send('Thanks', ignore);
+
+      expect(tool.mock.calls).toEqual([[call], [call]]);
+      expect(provider.stream.mock.calls[1][0].messages).toEqual([
+        question,
+        { role: 'assistant', content: 'Let me save it.' },
+        { role: 'tool', call },
+        { role: 'tool', call },
+        { role: 'assistant', content: 'Done.' },
+        { role: 'user', content: 'Thanks' },
+      ]);
+    });
+
+    it('keeps the call when the turn then fails', async () => {
+      const provider = cheap();
+      provider.stream.mockImplementationOnce(async (_completion, events) => {
+        events.tool(call);
+        events.text('Do');
+        throw new Error('Overloaded');
+      });
+      const session = newSession(provider);
+      await expect(session.send('Note this', ignore)).rejects.toThrow(
+        'Overloaded'
+      );
+      expect(session.messages).toEqual([question, { role: 'tool', call }]);
+    });
+
+    it('keeps the call when no text follows it', async () => {
+      const provider = cheap();
+      provider.stream.mockImplementationOnce(async (_completion, events) => {
+        events.tool(call);
+        return { inputTokens: 5, outputTokens: 7 };
+      });
+      const session = newSession(provider);
+      await expect(session.send('Note this', ignore)).rejects.toThrow('empty');
+      expect(session.messages).toEqual([question, { role: 'tool', call }]);
+      expect(session.cost()).toMatchObject({ inputTokens: 5 });
+    });
   });
 
   it('counts an empty reply, but keeps it out of the history', async () => {
@@ -136,6 +201,19 @@ describe('cost', () => {
     expect(cost).toMatchObject({ inputTokens: 3_000, outputTokens: 300 });
     expect(cost.dollars).toBeCloseTo(0.021, 10);
     expect(cost.unpriced).toEqual([]);
+  });
+
+  it('counts calls made outside the conversation', async () => {
+    const session = newSession(cheap());
+    await session.send('One', ignore); // $0.001 + $0.001
+    session.record(
+      { id: 'other', price: { input: 3, output: 30 } },
+      { inputTokens: 1_000, outputTokens: 100 }
+    ); // $0.003 + $0.003
+
+    expect(session.cost()).toMatchObject({ inputTokens: 2_000 });
+    expect(session.cost().dollars).toBeCloseTo(0.008, 10);
+    expect(session.messages).toHaveLength(2);
   });
 
   it('names an unlisted model once instead of guessing its price', async () => {

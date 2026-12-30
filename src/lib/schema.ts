@@ -17,4 +17,9 @@ export const schema: readonly string[] = [
     position bigint GENERATED ALWAYS AS IDENTITY
   )`,
   `ALTER TABLE requests ALTER COLUMN id SET DEFAULT gen_random_uuid()`,
+  `CREATE TABLE IF NOT EXISTS notes (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    text text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
 ];

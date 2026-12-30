@@ -6,13 +6,16 @@ import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { anthropic, EFFORTS, openai } from '../src/lib/providers.ts';
+import { research } from '../src/lib/research.ts';
 import { Session } from '../src/lib/session.ts';
 import { SYSTEM_PROMPT } from '../src/lib/system-prompt.ts';
+import { createTools, type ToolCall } from '../src/lib/tools.ts';
 
 const PROMPT = '> ';
 
 const HELP = `/model [provider] [model]  switch models, or list them
 /system [text]             show or replace the system prompt
+/research <question>       answer from the policies and the web, with sources
 /cost                      show the tokens and dollars used so far
 /help                      show this list
 /exit                      leave the chat`;
@@ -119,6 +122,72 @@ function runCommand(session: Session, line: string) {
   }
 }
 
+function dim(text: string) {
+  return process.stdout.isTTY ? `\x1b[2m${text}\x1b[22m` : text;
+}
+
+function describeCall({ name, input, result, failed }: ToolCall) {
+  const call = `${name} ${JSON.stringify(input)}`;
+  return failed ? `${call} failed: ${result}` : call;
+}
+
+/** Prints text as it streams, and anything else on a dimmed line of its own. */
+function createPrinter() {
+  let lineStart = true;
+  const endLine = () => {
+    if (!lineStart) process.stdout.write('\n');
+    lineStart = true;
+  };
+  return {
+    text(delta: string) {
+      process.stdout.write(delta);
+      if (delta) lineStart = delta.endsWith('\n');
+    },
+    note(line: string) {
+      endLine();
+      console.log(dim(line));
+    },
+    endLine,
+  };
+}
+
+async function reply(session: Session, question: string) {
+  const printer = createPrinter();
+  try {
+    await session.send(question, {
+      text: printer.text,
+      tool: (call) => printer.note(describeCall(call)),
+    });
+  } finally {
+    printer.endLine();
+  }
+}
+
+/** Runs the research chain, and keeps only its question and answer. */
+async function runResearch(session: Session, question: string) {
+  if (!question) throw new Error('Usage: /research <question>');
+  const printer = createPrinter();
+  const used = { input: 0, output: 0 };
+  try {
+    const answer = await research(question, session.provider, {
+      step: printer.note,
+      text: printer.text,
+      spend(model, usage) {
+        session.record(model, usage);
+        used.input += usage.inputTokens;
+        used.output += usage.outputTokens;
+      },
+    });
+    session.messages.push(
+      { role: 'user', content: question },
+      { role: 'assistant', content: answer }
+    );
+    printer.note(`${used.input} tokens in, ${used.output} out`);
+  } finally {
+    printer.endLine();
+  }
+}
+
 async function chat() {
   const flags = readFlags();
   const session = new Session({
@@ -129,6 +198,7 @@ async function chat() {
       maxTokens: flags['max-tokens'],
       effort: flags.effort,
       temperature: flags.temperature,
+      tools: createTools(),
     },
   });
 
@@ -153,11 +223,13 @@ async function chat() {
     const line = input.trim();
     if (line === '/exit') break;
     try {
-      if (line.startsWith('/')) {
+      const researching = /^\/research(?:\s+(.*))?$/.exec(line);
+      if (researching) {
+        await runResearch(session, researching[1] ?? '');
+      } else if (line.startsWith('/')) {
         console.log(runCommand(session, line));
       } else if (line) {
-        await session.send(line, (text) => process.stdout.write(text));
-        process.stdout.write('\n');
+        await reply(session, line);
       }
     } catch (error) {
       console.error(`Error: ${errorText(error)}`);

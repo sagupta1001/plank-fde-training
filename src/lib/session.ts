@@ -1,4 +1,11 @@
-import type { Completion, Message, Model, Provider, Usage } from './providers';
+import type {
+  Completion,
+  Message,
+  Model,
+  Provider,
+  StreamEvents,
+  Usage,
+} from './providers';
 
 export type Turn = { model: Model; usage: Usage };
 
@@ -10,7 +17,7 @@ export type Cost = Usage & {
 
 export type SessionSettings = Pick<
   Completion,
-  'maxTokens' | 'effort' | 'temperature'
+  'maxTokens' | 'effort' | 'temperature' | 'tools'
 >;
 
 /** One conversation, which can move between models. */
@@ -35,35 +42,55 @@ export class Session {
   }
 
   /**
-   * Streams one reply. Both messages are kept only once it is complete, so a
-   * turn that fails can be sent again.
+   * Streams one reply, and keeps the turn once it is complete. A turn that fails
+   * leaves nothing behind, so it can be sent again, unless a tool already ran.
+   * Then the question and the calls stay, so the model knows what it has done.
    */
-  async send(text: string, onText: (text: string) => void): Promise<void> {
+  async send(text: string, events: StreamEvents): Promise<void> {
     // Held here in case the model is switched while the reply streams.
     const { model } = this;
-    const question: Message = { role: 'user', content: text };
+    const turn: Message[] = [{ role: 'user', content: text }];
     let reply = '';
+    const keepReply = () => {
+      // The APIs reject a history with an empty message.
+      if (reply.trim()) turn.push({ role: 'assistant', content: reply });
+      reply = '';
+    };
 
-    const usage = await this.provider.stream(
-      {
-        ...this.settings,
-        model: model.id,
-        system: this.system,
-        messages: [...this.messages, question],
-      },
-      (piece) => {
-        reply += piece;
-        onText(piece);
+    try {
+      const usage = await this.provider.stream(
+        {
+          ...this.settings,
+          model: model.id,
+          system: this.system,
+          messages: [...this.messages, ...turn],
+        },
+        {
+          text: (delta) => {
+            reply += delta;
+            events.text(delta);
+          },
+          tool: (call) => {
+            keepReply();
+            turn.push({ role: 'tool', call });
+            events.tool(call);
+          },
+        }
+      );
+      // An empty reply was billed too.
+      this.record(model, usage);
+      if (!reply.trim()) {
+        throw new Error('The reply was empty. A higher token limit may help.');
       }
-    );
-    this.turns.push({ model, usage });
-
-    // The tokens were billed, but the APIs reject a history with an empty
-    // message, so keeping it would break every later turn.
-    if (!reply.trim()) {
-      throw new Error('The reply was empty. A higher token limit may help.');
+      keepReply();
+    } finally {
+      if (turn.length > 1) this.messages.push(...turn);
     }
-    this.messages.push(question, { role: 'assistant', content: reply });
+  }
+
+  /** Counts the usage of a call, which can also be one made outside `send`. */
+  record(model: Model, usage: Usage): void {
+    this.turns.push({ model, usage });
   }
 
   /** Switches model and keeps the history. An unlisted model has no price. */
