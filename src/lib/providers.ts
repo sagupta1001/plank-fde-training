@@ -73,7 +73,7 @@ type ProviderOptions = { apiKey?: string; fetch?: typeof fetch };
 const MAX_RETRIES = 3;
 
 /** How many times one turn may call the model. The last must be an answer. */
-const MAX_ROUNDS = 8;
+export const MAX_ROUNDS = 8;
 
 // Standard rates from https://platform.claude.com/docs/en/about-claude/pricing
 const OPUS = { id: 'claude-opus-5-6', price: { input: 4, output: 20 } };

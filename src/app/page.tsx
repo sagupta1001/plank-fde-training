@@ -66,9 +66,15 @@ export default function Home() {
         operations, finance and support teams, and for the customers they serve.
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
-        <Link href="/admin/settings" className={buttonVariants({ size: 'lg' })}>
-          Open settings
+        <Link href="/chat" className={buttonVariants({ size: 'lg' })}>
+          Open chat
           <ArrowRight data-icon="inline-end" />
+        </Link>
+        <Link
+          href="/admin/settings"
+          className={cn(buttonVariants({ variant: 'outline', size: 'lg' }))}
+        >
+          Open settings
         </Link>
         <Link
           href="/api/health"

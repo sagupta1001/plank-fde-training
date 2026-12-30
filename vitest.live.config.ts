@@ -15,7 +15,12 @@ export default defineConfig({
   test: {
     alias: { '@/': new URL('./src/', import.meta.url).pathname },
     include: ['src/**/*.live.test.ts'],
-    env: readEnv('.env.local'),
+    env: {
+      ...readEnv('.env.local'),
+      // The small model keeps the chat route's test cheap.
+      CHAT_PROVIDER: 'anthropic',
+      CHAT_MODEL: 'claude-haiku-5-5',
+    },
     // The SDKs refuse to run in jsdom, which looks like a browser.
     environment: 'node',
     testTimeout: 180_000,
