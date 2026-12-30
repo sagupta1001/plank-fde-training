@@ -1,6 +1,15 @@
-import type { Completion, Message, Model, Provider, Usage } from './providers';
+import type {
+  Completion,
+  Message,
+  Model,
+  Outcome,
+  Provider,
+  StreamEvents,
+  Usage,
+} from './providers';
 
-export type Turn = { model: Model; usage: Usage };
+/** One request to a model. A turn makes several when it calls tools. */
+export type ModelCall = { model: Model; usage: Usage };
 
 export type Cost = Usage & {
   dollars: number;
@@ -10,8 +19,11 @@ export type Cost = Usage & {
 
 export type SessionSettings = Pick<
   Completion,
-  'maxTokens' | 'effort' | 'temperature'
+  'maxTokens' | 'effort' | 'temperature' | 'tools'
 >;
+
+/** Ends a reply in the history that a limit cut off. */
+const CUT_OFF = '[This reply was cut off here. Nothing after it was done.]';
 
 /** One conversation, which can move between models. */
 export class Session {
@@ -19,7 +31,7 @@ export class Session {
   model: Model;
   system: string;
   readonly messages: Message[] = [];
-  readonly turns: Turn[] = [];
+  readonly calls: ModelCall[] = [];
   private readonly settings: SessionSettings;
 
   constructor(options: {
@@ -35,35 +47,61 @@ export class Session {
   }
 
   /**
-   * Streams one reply. Both messages are kept only once it is complete, so a
-   * turn that fails can be sent again.
+   * Streams one reply, and keeps the turn once it is complete. A turn that fails
+   * leaves nothing behind, so it can be sent again, unless a tool already ran.
+   * Then the question and the calls stay, so the model knows what it has done.
    */
-  async send(text: string, onText: (text: string) => void): Promise<void> {
+  async send(text: string, events: StreamEvents): Promise<Outcome> {
     // Held here in case the model is switched while the reply streams.
     const { model } = this;
-    const question: Message = { role: 'user', content: text };
+    const turn: Message[] = [{ role: 'user', content: text }];
     let reply = '';
+    const keepReply = () => {
+      // The APIs reject a history with an empty message.
+      if (reply.trim()) turn.push({ role: 'assistant', content: reply });
+      reply = '';
+    };
 
-    const usage = await this.provider.stream(
-      {
-        ...this.settings,
-        model: model.id,
-        system: this.system,
-        messages: [...this.messages, question],
-      },
-      (piece) => {
-        reply += piece;
-        onText(piece);
+    try {
+      const outcome = await this.provider.stream(
+        {
+          ...this.settings,
+          model: model.id,
+          system: this.system,
+          messages: [...this.messages, ...turn],
+        },
+        {
+          text: (delta) => {
+            reply += delta;
+            events.text(delta);
+          },
+          tool: (call) => {
+            keepReply();
+            turn.push({ role: 'tool', call });
+            events.tool(call);
+          },
+          usage: (usage) => {
+            // Counted at once, because a turn that then fails was billed too.
+            this.record(model, usage);
+            events.usage(usage);
+          },
+        }
+      );
+      if (!reply.trim()) {
+        throw new Error('The reply was empty. A higher token limit may help.');
       }
-    );
-    this.turns.push({ model, usage });
-
-    // The tokens were billed, but the APIs reject a history with an empty
-    // message, so keeping it would break every later turn.
-    if (!reply.trim()) {
-      throw new Error('The reply was empty. A higher token limit may help.');
+      // Otherwise the model could take what it announced for done.
+      if (outcome.truncated) reply += `\n\n${CUT_OFF}`;
+      keepReply();
+      return outcome;
+    } finally {
+      if (turn.length > 1) this.messages.push(...turn);
     }
-    this.messages.push(question, { role: 'assistant', content: reply });
+  }
+
+  /** Counts the usage of a call, which can also be one made outside `send`. */
+  record(model: Model, usage: Usage): void {
+    this.calls.push({ model, usage });
   }
 
   /** Switches model and keeps the history. An unlisted model has no price. */
@@ -72,7 +110,7 @@ export class Session {
     this.model = findModel(provider, model);
   }
 
-  /** Adds up every turn, each at the price of the model that answered it. */
+  /** Adds up every call, each at the price of the model that answered it. */
   cost(): Cost {
     const cost: Cost = {
       inputTokens: 0,
@@ -80,7 +118,7 @@ export class Session {
       dollars: 0,
       unpriced: [],
     };
-    for (const { model, usage } of this.turns) {
+    for (const { model, usage } of this.calls) {
       cost.inputTokens += usage.inputTokens;
       cost.outputTokens += usage.outputTokens;
       if (model.price) {
