@@ -1,8 +1,15 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useChat } from '@ai-sdk/react';
 import { isTextUIPart, isToolUIPart, type UIMessage } from 'ai';
+import { LIMIT_ERROR, TOO_LONG_ERROR } from '@/app/api/chat/types';
 import { Message } from '@/components/message';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -52,16 +59,27 @@ function useFollow(...changes: unknown[]) {
 
 export interface ChatProps {
   id: string;
-  /** Read once, when the chat mounts. */
-  initialMessages?: UIMessage[];
-  /** Gets every message once a reply ends, whether finished, stopped or failed. */
+  /** The stored messages. A later change replaces the open ones, unless busy. */
+  storedMessages?: UIMessage[];
+  /**
+   * Gets every message when one is sent, and again when its reply ends, whether
+   * finished, stopped or failed, or when the page closes during it.
+   */
   onMessages?: (messages: UIMessage[]) => void;
 }
 
-export function Chat({ id, initialMessages, onMessages }: ChatProps) {
-  const { messages, sendMessage, regenerate, stop, status, error } = useChat({
+export function Chat({ id, storedMessages, onMessages }: ChatProps) {
+  const {
+    messages,
+    setMessages,
+    sendMessage,
+    regenerate,
+    stop,
+    status,
+    error,
+  } = useChat({
     id,
-    messages: initialMessages,
+    messages: storedMessages,
     // Unlike an effect, this also runs when a reply is stopped by leaving it.
     onFinish: ({ messages }) => onMessages?.(messages),
     throttle: THROTTLE_MS,
@@ -76,6 +94,46 @@ export function Chat({ id, initialMessages, onMessages }: ChatProps) {
   const pending =
     busy && !(last && last.role === 'assistant' && hasContent(last));
 
+  const save = useEffectEvent(() => onMessages?.(messages));
+  useEffect(() => {
+    if (status === 'submitted') save();
+  }, [status]);
+
+  const saveOnLeave = useEffectEvent(() => {
+    if (busy) save();
+  });
+  useEffect(() => {
+    const listener = () => saveOnLeave();
+    window.addEventListener('pagehide', listener);
+    return () => window.removeEventListener('pagehide', listener);
+  }, []);
+
+  // Another tab can add to this conversation. Without its messages, the next
+  // save here would delete them.
+  const refresh = useEffectEvent((stored: UIMessage[]) => {
+    if (!busy) setMessages(stored);
+  });
+  useEffect(() => {
+    if (storedMessages) refresh(storedMessages);
+  }, [storedMessages]);
+
+  /** Asks again, but keeps the tool calls that already ran. */
+  function retry() {
+    const lastCall =
+      last?.role === 'assistant'
+        ? last.parts.findLastIndex(
+            (part) => isToolUIPart(part) && part.state !== 'input-streaming'
+          )
+        : -1;
+    if (!last || lastCall === -1) return regenerate();
+    setMessages([
+      ...messages.slice(0, -1),
+      { ...last, parts: last.parts.slice(0, lastCall + 1) },
+    ]);
+    // Without a message, this continues the last reply.
+    return sendMessage();
+  }
+
   function send() {
     const text = input.trim();
     if (!text || busy) return;
@@ -85,11 +143,13 @@ export function Chat({ id, initialMessages, onMessages }: ChatProps) {
   }
 
   function onKeyDown(event: React.KeyboardEvent) {
-    // While composing, such as in Japanese, Enter accepts the suggestion.
+    // While composing, such as in Japanese, Enter accepts the suggestion. Safari
+    // marks that key only with the code 229.
     if (
       event.key !== 'Enter' ||
       event.shiftKey ||
-      event.nativeEvent.isComposing
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229
     ) {
       return;
     }
@@ -126,9 +186,11 @@ export function Chat({ id, initialMessages, onMessages }: ChatProps) {
           {error && (
             <div role="alert" className="flex items-center gap-3 text-sm">
               <p className="text-destructive">
-                Something went wrong, so the reply may be incomplete.
+                {[LIMIT_ERROR, TOO_LONG_ERROR].find((text) =>
+                  error.message.includes(text)
+                ) ?? 'Something went wrong, so the reply may be incomplete.'}
               </p>
-              <Button variant="outline" size="sm" onClick={() => regenerate()}>
+              <Button variant="outline" size="sm" onClick={() => retry()}>
                 Try again
               </Button>
             </div>

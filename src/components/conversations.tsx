@@ -84,7 +84,7 @@ export function Conversations() {
           // Remounts for each conversation, so that one hook never holds two.
           key={activeId}
           id={activeId}
-          initialMessages={active?.messages}
+          storedMessages={active?.messages}
           onMessages={(messages) =>
             // Reads the list again, because another tab may have changed it.
             saveConversations(upsert(getConversations(), activeId, messages))

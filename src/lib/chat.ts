@@ -31,17 +31,28 @@ export function chatModel({
   return provider.adapter(model || provider.models[0].id);
 }
 
-/** Maps the registry's tools into the shape that the AI SDK runs. */
+/**
+ * Maps the registry's tools into the shape that the AI SDK runs. Visitors can
+ * see a failure, so the details of an internal one go to the log instead.
+ */
 export function chatTools(tools: readonly Tool[]): ToolSet {
   return Object.fromEntries(
-    tools.map(({ name, description, input }) => [
+    tools.map(({ name, description, input, internal }) => [
       name,
       tool({
         description,
         inputSchema: input,
-        execute: async (value: unknown) => {
+        execute: async (value: unknown, { abortSignal }) => {
+          // Nothing should start once the user has pressed Stop.
+          abortSignal?.throwIfAborted();
           const { result, failed } = await runTool(tools, name, value);
           // The SDK marks a call as failed only when it throws.
+          if (failed && internal) {
+            console.error(`${name} failed: ${result}`);
+            throw new Error(
+              `${name} failed because of a problem on the server`
+            );
+          }
           if (failed) throw new Error(result);
           return result;
         },

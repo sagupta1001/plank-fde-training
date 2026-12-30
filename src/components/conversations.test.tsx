@@ -11,9 +11,9 @@ const messages = (text: string): UIMessage[] => [
 
 // Stands in for a chat, with a button that ends a reply.
 vi.mock('./chat', () => ({
-  Chat: ({ id, initialMessages = [], onMessages }: ChatProps) => (
+  Chat: ({ id, storedMessages = [], onMessages }: ChatProps) => (
     <div data-testid="chat" data-id={id}>
-      {initialMessages.length} messages
+      {storedMessages.length} messages
       <button onClick={() => onMessages?.(messages('Hello'))}>Reply</button>
     </div>
   ),

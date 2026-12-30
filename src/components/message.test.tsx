@@ -39,4 +39,21 @@ describe('Message', () => {
     expect(screen.getByText('calculator')).toBeInTheDocument();
     expect(screen.getByText('42', { selector: 'strong' })).toBeInTheDocument();
   });
+
+  it.each([
+    ['length', 'Half a', /cut off by a limit/],
+    ['content-filter', '', /declined/],
+    ['stop', '', /without an answer/],
+  ])('says so when a reply ended with %s', (finishReason, text, notice) => {
+    const message = {
+      id: '3',
+      role: 'assistant' as const,
+      metadata: { finishReason },
+      parts: [{ type: 'text' as const, text }],
+    };
+    const { rerender } = render(<Message message={message} active />);
+    expect(screen.queryByText(notice)).toBeNull();
+    rerender(<Message message={message} />);
+    expect(screen.getByText(notice)).toBeInTheDocument();
+  });
 });

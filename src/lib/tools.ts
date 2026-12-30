@@ -13,6 +13,8 @@ export type Tool<Input extends z.ZodType = z.ZodType> = {
   description: string;
   /** The caller parses the model's input with this before it calls `run`. */
   input: Input;
+  /** True when a failure can say things about our systems, such as addresses. */
+  internal?: boolean;
   /** Returns what the model reads. Throws when the tool fails. */
   run(input: z.output<Input>): Promise<string>;
 };
@@ -118,6 +120,7 @@ const saveNoteTool = tool({
         'The note, complete enough to make sense without this conversation'
       ),
   }),
+  internal: true,
   run: async ({ text }) => `Saved the note: ${(await saveNote(text)).text}`,
 });
 
@@ -134,6 +137,7 @@ function webSearch(apiKey: string, links: Links): Tool {
     input: z.object({
       query: z.string().describe('A few specific keywords'),
     }),
+    internal: true,
     run: async ({ query }) => {
       const results = await searchWeb(query, { apiKey });
       if (results.length === 0) {

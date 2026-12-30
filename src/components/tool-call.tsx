@@ -47,6 +47,7 @@ export interface ToolCallProps {
 export function ToolCall({ part, active }: ToolCallProps) {
   const label = LABELS[part.state];
   const running = label === 'Running';
+  const stopped = running && !active;
   const { title, text } = describe(part);
 
   return (
@@ -67,7 +68,7 @@ export function ToolCall({ part, active }: ToolCallProps) {
               : 'text-muted-foreground'
           }
         >
-          {running && !active ? 'Stopped' : label}
+          {stopped ? 'Stopped' : label}
         </span>
       </summary>
       <div className="border-t px-3 py-2">
@@ -75,6 +76,12 @@ export function ToolCall({ part, active }: ToolCallProps) {
         <pre className="mt-1 max-h-64 overflow-auto font-mono text-xs wrap-anywhere whitespace-pre-wrap">
           {text}
         </pre>
+        {stopped && (
+          <p className="mt-2 text-muted-foreground">
+            The reply stopped before a result arrived, so this may still have
+            been done.
+          </p>
+        )}
       </div>
     </details>
   );

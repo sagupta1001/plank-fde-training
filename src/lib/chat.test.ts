@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { chatModel, chatTools } from './chat';
 import { anthropic, openai } from './providers';
@@ -60,5 +60,34 @@ describe('chatTools', () => {
     await expect(
       chatTools([broken]).broken.execute?.({}, options)
     ).rejects.toThrow('fetch failed: no network');
+  });
+
+  it('logs the details of an internal failure, and does not show them', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = tool({
+      name: 'broken',
+      description: '',
+      input: z.object({}),
+      internal: true,
+      run: async () => {
+        throw new Error('connect ECONNREFUSED 10.0.0.5:5432');
+      },
+    });
+    await expect(
+      chatTools([broken]).broken.execute?.({}, options)
+    ).rejects.toThrow(/^broken failed because of a problem on the server$/);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('10.0.0.5'));
+    log.mockRestore();
+  });
+
+  it('does not start a tool after Stop', async () => {
+    const run = vi.fn(async () => '');
+    const tools = chatTools([
+      tool({ name: 'any', description: '', input: z.object({}), run }),
+    ]);
+    await expect(
+      tools.any.execute?.({}, { ...options, abortSignal: AbortSignal.abort() })
+    ).rejects.toThrow();
+    expect(run).not.toHaveBeenCalled();
   });
 });

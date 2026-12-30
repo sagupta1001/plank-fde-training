@@ -37,6 +37,7 @@ describe('ToolCall', () => {
   it('labels a call as stopped when its reply ended without a result', () => {
     render(<ToolCall part={running} active={false} />);
     expect(screen.getByText('Stopped')).toBeInTheDocument();
+    expect(screen.getByText(/may still have been done/)).toBeInTheDocument();
   });
 
   it('starts collapsed', () => {

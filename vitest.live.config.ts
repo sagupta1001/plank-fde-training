@@ -17,6 +17,8 @@ export default defineConfig({
     include: ['src/**/*.live.test.ts'],
     env: {
       ...readEnv('.env.local'),
+      // Keeps the chat route's message count out of the real database.
+      DATABASE_URL: 'memory://',
       // The small model keeps the chat route's test cheap.
       CHAT_PROVIDER: 'anthropic',
       CHAT_MODEL: 'claude-haiku-5-5',

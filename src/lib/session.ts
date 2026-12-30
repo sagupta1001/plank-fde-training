@@ -23,7 +23,8 @@ export type SessionSettings = Pick<
 >;
 
 /** Ends a reply in the history that a limit cut off. */
-const CUT_OFF = '[This reply was cut off here. Nothing after it was done.]';
+export const CUT_OFF =
+  '[This reply was cut off here. Nothing after it was done.]';
 
 /** One conversation, which can move between models. */
 export class Session {

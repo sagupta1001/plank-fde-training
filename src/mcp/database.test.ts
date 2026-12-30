@@ -206,6 +206,7 @@ describe('databaseServer', () => {
     const { contents } = await client.readResource({ uri: 'db://tables' });
     const [content] = contents;
     expect('text' in content && JSON.parse(content.text)).toEqual([
+      { name: 'chat_usage', type: 'BASE TABLE' },
       { name: 'notes', type: 'BASE TABLE' },
       { name: 'requests', type: 'BASE TABLE' },
     ]);

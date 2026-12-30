@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { UIMessageChunk } from 'ai';
+import type { UIMessage, UIMessageChunk } from 'ai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LIMIT_ERROR } from '@/app/api/chat/types';
 import { Chat } from './chat';
 
 /** A reply whose chunks the test sends one at a time. */
@@ -103,14 +104,14 @@ describe('Chat', () => {
     expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
   });
 
-  it('starts from its messages, and reports them once per reply', async () => {
+  it('starts from its messages, and reports them when sent and when answered', async () => {
     const reply = fakeReply();
     fetchMock.mockResolvedValue(reply.response);
     const onMessages = vi.fn();
     render(
       <Chat
         id="c1"
-        initialMessages={[
+        storedMessages={[
           { id: '1', role: 'user', parts: [{ type: 'text', text: 'Before' }] },
         ]}
         onMessages={onMessages}
@@ -126,11 +127,84 @@ describe('Chat', () => {
       { type: 'text-delta', id: 't', delta: 'two' }
     );
     await screen.findByText('One two');
-    expect(onMessages).not.toHaveBeenCalled();
+    expect(onMessages).toHaveBeenCalledOnce();
+    expect(onMessages.mock.calls[0][0]).toHaveLength(2);
+
+    // Closing the page in the middle of a reply keeps what there is.
+    fireEvent(window, new Event('pagehide'));
+    expect(onMessages).toHaveBeenCalledTimes(2);
+    expect(onMessages.mock.calls[1][0]).toHaveLength(3);
     await reply.end();
 
-    await vi.waitFor(() => expect(onMessages).toHaveBeenCalledOnce());
-    expect(onMessages.mock.calls[0][0]).toHaveLength(3);
+    await vi.waitFor(() => expect(onMessages).toHaveBeenCalledTimes(3));
+    expect(onMessages.mock.calls[2][0]).toHaveLength(3);
+    fireEvent(window, new Event('pagehide'));
+    expect(onMessages).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows messages that another tab added', async () => {
+    const message = (text: string): UIMessage => ({
+      id: text,
+      role: 'user',
+      parts: [{ type: 'text', text }],
+    });
+    const first = message('First');
+    const { rerender } = render(<Chat id="c1" storedMessages={[first]} />);
+    rerender(<Chat id="c1" storedMessages={[first, message('Second')]} />);
+    expect(await screen.findByText('Second')).toBeInTheDocument();
+  });
+
+  it('keeps a finished tool call when it tries again', async () => {
+    const failed = fakeReply();
+    fetchMock.mockResolvedValueOnce(failed.response);
+    render(<Chat id="c1" />);
+    await ask('Save a note');
+    await failed.send(
+      { type: 'start' },
+      { type: 'start-step' },
+      {
+        type: 'tool-input-available',
+        toolCallId: '1',
+        toolName: 'save_note',
+        input: { text: 'Hello' },
+      },
+      { type: 'tool-output-available', toolCallId: '1', output: 'Saved' },
+      { type: 'finish-step' },
+      { type: 'start-step' },
+      { type: 'text-start', id: 't' },
+      { type: 'text-delta', id: 't', delta: 'Partial' },
+      { type: 'error', errorText: 'Overloaded' }
+    );
+    const again = fakeReply();
+    fetchMock.mockResolvedValueOnce(again.response);
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    });
+
+    const { messages } = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    expect(messages).toHaveLength(2);
+    expect(messages[1].parts.at(-1)).toMatchObject({
+      type: 'tool-save_note',
+      state: 'output-available',
+    });
+
+    await again.send(
+      { type: 'start' },
+      { type: 'text-start', id: 'u' },
+      { type: 'text-delta', id: 'u', delta: 'All done' }
+    );
+    expect(await screen.findByText('All done')).toBeInTheDocument();
+    expect(screen.getAllByText('save_note')).toHaveLength(1);
+    expect(screen.queryByText('Partial')).toBeNull();
+  });
+
+  it('shows why a limit refused a message', async () => {
+    fetchMock.mockResolvedValue(
+      Response.json({ error: LIMIT_ERROR }, { status: 429 })
+    );
+    render(<Chat id="c1" />);
+    await ask('Hi');
+    expect(await screen.findByText(LIMIT_ERROR)).toBeInTheDocument();
   });
 
   it('sends on Enter only, and never an empty message', async () => {
@@ -141,6 +215,7 @@ describe('Chat', () => {
     fireEvent.change(box(), { target: { value: 'Hi' } });
     expect(press({ key: 'Enter', shiftKey: true })).toBe(true);
     expect(press({ key: 'Enter', isComposing: true })).toBe(true);
+    expect(press({ key: 'Enter', keyCode: 229 })).toBe(true);
     fireEvent.change(box(), { target: { value: '  ' } });
     expect(press({ key: 'Enter' })).toBe(false);
 

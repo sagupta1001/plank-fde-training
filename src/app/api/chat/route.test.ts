@@ -1,11 +1,13 @@
 // @vitest-environment node
 import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatModel } from '@/lib/chat';
+import { closeDatabase, query } from '@/lib/db';
+import { allowMessage } from '@/lib/rate-limit';
 import { SYSTEM_PROMPT } from '@/lib/system-prompt';
 import { POST } from './route';
-import { ErrorResponseSchema } from './types';
+import { ErrorResponseSchema, LIMIT_ERROR, TOO_LONG_ERROR } from './types';
 
 vi.mock('@/lib/chat', async (original) => ({
   ...(await original<typeof import('@/lib/chat')>()),
@@ -81,9 +83,12 @@ async function readChunks(response: Response) {
   return events.map((event) => JSON.parse(event.replace(/^data: /, '')));
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.mocked(chatModel).mockReset();
+  await query('DELETE FROM chat_usage');
 });
+
+afterAll(closeDatabase);
 
 describe('POST /api/chat', () => {
   it('streams a tool call, its result and then the answer', async () => {
@@ -170,6 +175,13 @@ describe('POST /api/chat', () => {
               output: '2',
             },
             { ...call, toolCallId: 'stopped', state: 'input-available' },
+            // The tool it called no longer exists.
+            {
+              ...call,
+              type: 'tool-gone',
+              toolCallId: 'x',
+              state: 'input-available',
+            },
           ],
         },
         { ...user('Sure?'), id: 'm3' },
@@ -179,7 +191,69 @@ describe('POST /api/chat', () => {
     await response.text();
     const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
     expect(prompt).toContain('done');
-    expect(prompt).not.toContain('stopped');
+    expect(prompt).toContain('may or may not have finished');
+  });
+
+  it('opens a result of an earlier search', async () => {
+    const page = 'http://127.0.0.1/found';
+    useModel([callTool('read_url', { url: page }), answer('Done.')]);
+    const chunks = await readChunks(
+      await post({
+        id: 'c1',
+        messages: [
+          user('Search'),
+          {
+            id: 'm2',
+            role: 'assistant',
+            parts: [
+              {
+                type: 'tool-web_search',
+                toolCallId: 's',
+                state: 'output-available',
+                input: { query: 'x' },
+                output: `Title\n${page}\nSnippet`,
+              },
+            ],
+          },
+          { ...user('Open the first'), id: 'm3' },
+        ],
+      })
+    );
+    // Trusted, and then refused only because this address is private.
+    expect(chunks).toContainEqual(
+      expect.objectContaining({
+        type: 'tool-output-error',
+        errorText: expect.stringContaining('private address'),
+      })
+    );
+  });
+
+  it('says why the reply ended', async () => {
+    useModel([answer('Hi')]);
+    const chunks = await readChunks(
+      await post({ id: 'c1', messages: [user('Hi')] })
+    );
+    expect(chunks.at(-1)).toMatchObject({
+      type: 'finish',
+      messageMetadata: { finishReason: 'stop' },
+    });
+  });
+
+  it('refuses a visitor over the limit with a 429', async () => {
+    for (let sent = 0; sent < 30; sent += 1) await allowMessage('unknown');
+    const response = await post({ id: 'c1', messages: [user('Hi')] });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: LIMIT_ERROR });
+    expect(chatModel).not.toHaveBeenCalled();
+  });
+
+  it('refuses a history that is too long with a 413', async () => {
+    const response = await post({
+      id: 'c1',
+      messages: [user('x'.repeat(500_000))],
+    });
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: TOO_LONG_ERROR });
   });
 
   it.each([
@@ -217,6 +291,25 @@ describe('POST /api/chat', () => {
         ],
       },
       /calculator/,
+    ],
+    [
+      'a file, which the server would download',
+      {
+        id: 'c1',
+        messages: [
+          {
+            ...user('Hi'),
+            parts: [
+              {
+                type: 'file',
+                mediaType: 'text/plain',
+                url: 'http://10.0.0.5/',
+              },
+            ],
+          },
+        ],
+      },
+      /chat request/,
     ],
     ['invalid JSON', '{', /JSON/],
   ])('refuses %s with a 400', async (_, body, reason) => {
