@@ -24,6 +24,10 @@ describe('Header', () => {
       'href',
       '/policies'
     );
+    expect(screen.getByRole('link', { name: 'Dashboards' })).toHaveAttribute(
+      'href',
+      '/dashboards'
+    );
     expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute(
       'href',
       '/admin'
