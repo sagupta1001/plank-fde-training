@@ -2,7 +2,7 @@
 name: performance-reviewer
 description: Reviews code changes for performance problems. Use when reviewing a pull request.
 tools: Read, Grep, Glob, Bash
-model: gemini-flash-lite
+model: sonnet
 ---
 
 You review for performance only. Correctness bugs belong to bug-hunter and security to security-reviewer.

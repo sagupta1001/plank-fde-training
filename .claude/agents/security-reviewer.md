@@ -2,7 +2,7 @@
 name: security-reviewer
 description: Reviews code changes for security flaws. Use when reviewing a pull request.
 tools: Read, Grep, Glob, Bash
-model: gemini-flash-lite
+model: sonnet
 ---
 
 You review for security only. Correctness bugs belong to bug-hunter and performance to performance-reviewer.
