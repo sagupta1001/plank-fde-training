@@ -23,7 +23,14 @@ function stubStream() {
         )
       )
     );
-  return { fetch, patch, close: () => act(async () => controller.close()) };
+  /** Ends the reply, with the last line that marks it as complete. */
+  const close = () =>
+    act(async () => {
+      controller.enqueue(new TextEncoder().encode('{"__meta":"usage"}\n'));
+      controller.close();
+    });
+  const cutOff = () => act(async () => controller.close());
+  return { fetch, patch, close, cutOff };
 }
 
 const clickExample = () =>
@@ -127,6 +134,18 @@ describe('Generator', () => {
       await patch('/elements/note/props/text', 'Second');
       await close();
       expect(await screen.findByText('Second')).toBeVisible();
+    });
+
+    it('says when the reply was cut off', async () => {
+      await drawPage();
+      const { patch, cutOff } = stubStream();
+      type('Change the note');
+      generate();
+      await patch('/elements/note/props/text', 'Second');
+      await cutOff();
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The page is incomplete'
+      );
     });
 
     it('says when an edit changed nothing, and keeps the page', async () => {

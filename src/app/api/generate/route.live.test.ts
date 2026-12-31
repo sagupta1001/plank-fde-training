@@ -29,6 +29,7 @@ it('streams a dashboard of the live requests from the small model', async () => 
     .filter((line) => line.trim())
     .map((line) => JSON.parse(line));
   expect(patches[0]).toMatchObject({ op: 'add', path: '/root' });
+  expect(patches.at(-1)).toEqual({ __meta: 'usage' });
   expect(text).toMatch(/"type":\s*"(BarChart|LineChart|PieChart|Table)"/);
   expect(text).toContain(title);
 });

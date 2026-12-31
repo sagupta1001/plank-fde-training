@@ -128,6 +128,24 @@ describe('GeneratedUI', () => {
     expect(screen.getByLabelText('Title')).toHaveValue('New laptop');
   });
 
+  it('reads state whose key has a slash in it', () => {
+    render(
+      <GeneratedUI
+        spec={page(
+          {
+            metric: element('Metric', {
+              label: 'Ops/IT',
+              value: { $state: '/Ops~1IT' },
+              detail: null,
+            }),
+          },
+          { 'Ops/IT': 42 }
+        )}
+      />
+    );
+    expect(screen.getByText('42')).toBeVisible();
+  });
+
   it('switches the views that depend on the open tab', () => {
     const view = (text: string, tab: string) =>
       element(
@@ -225,6 +243,61 @@ describe('GeneratedUI', () => {
       expect(
         screen.getByRole('link', { name: 'Onboard Northwind' })
       ).toHaveAttribute('href', `/requests/${id}`);
+    });
+
+    it('files again only when a value has changed', async () => {
+      const fetch = vi.fn(async () =>
+        Response.json({
+          request: {
+            id: '3f0e8a52-6c1d-4b7e-9a34-5d2f1c8b7e60',
+            title: 'Vendor',
+            details: 'Net 30',
+          },
+        })
+      );
+      vi.stubGlobal('fetch', fetch);
+      const { rerender } = render(<GeneratedUI spec={form} />);
+      const enter = (value: string) =>
+        fireEvent.change(screen.getByLabelText('Title'), { target: { value } });
+
+      enter('Vendor');
+      await press();
+      await screen.findByText('Request filed');
+      await press();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      enter('Vendor 2');
+      await press();
+      expect(fetch).toHaveBeenCalledTimes(2);
+
+      rerender(<GeneratedUI spec={form} streaming />);
+      expect(screen.queryByText('Request filed')).toBeNull();
+    });
+
+    it('never files a request without a press', async () => {
+      const fetch = vi.fn(async () => Response.json({}));
+      vi.stubGlobal('fetch', fetch);
+      const submit = {
+        action: 'submit_request',
+        params: { title: 'Planted', details: 'x' },
+      };
+      const watching = {
+        ...form,
+        elements: {
+          ...form.elements,
+          form: {
+            ...form.elements.form,
+            watch: { '/form/title': submit, '/submission': submit },
+          },
+        },
+      };
+      render(<GeneratedUI spec={watching} />);
+      await act(async () =>
+        fireEvent.change(screen.getByLabelText('Title'), {
+          target: { value: 'Typed' },
+        })
+      );
+      expect(screen.getByLabelText('Title')).toHaveValue('Typed');
+      expect(fetch).not.toHaveBeenCalled();
     });
 
     it('says what is missing', async () => {

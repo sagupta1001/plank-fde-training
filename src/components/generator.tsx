@@ -6,6 +6,7 @@ import { useUIStream } from '@json-render/react';
 import { GeneratedUI } from '@/components/generated-ui';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { safeSpec } from '@/lib/safe-spec';
 
 const EXAMPLES = [
   {
@@ -24,9 +25,10 @@ const EXAMPLES = [
 ];
 
 export function Generator() {
-  const { spec, isStreaming, error, rawLines, send, clear } = useUIStream({
-    api: '/api/generate',
-  });
+  const { spec, isStreaming, error, usage, rawLines, send, clear } =
+    useUIStream({
+      api: '/api/generate',
+    });
   const [prompt, setPrompt] = useState('');
   /** Counts the pages, so that each new one starts with an empty state. */
   const [page, setPage] = useState(0);
@@ -38,7 +40,7 @@ export function Generator() {
     if (!text.trim() || isStreaming) return;
     setPrompt(text);
     if (!previousSpec) setPage(page + 1);
-    void send(text, previousSpec && { previousSpec });
+    void send(text, previousSpec && { previousSpec: safeSpec(previousSpec) });
   }
 
   function startOver() {
@@ -113,6 +115,13 @@ export function Generator() {
       {!isStreaming && !error && drawn && rawLines.length === 0 && (
         <p role="alert" className="text-sm text-destructive">
           No change came back. Please try again.
+        </p>
+      )}
+      {/* The route ends a complete reply with its usage. */}
+      {!isStreaming && !error && drawn && rawLines.length > 0 && !usage && (
+        <p role="alert" className="text-sm text-destructive">
+          The page is incomplete, because the reply was cut off. Please try
+          again.
         </p>
       )}
 

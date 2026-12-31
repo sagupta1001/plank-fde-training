@@ -12,7 +12,7 @@ const SpecSchema = z.object({
     z.string(),
     z.looseObject({
       type: z.string(),
-      props: z.record(z.string(), z.unknown()),
+      props: z.record(z.string(), z.unknown()).default({}),
     })
   ),
   state: z.record(z.string(), z.unknown()).optional(),

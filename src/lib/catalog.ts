@@ -238,7 +238,7 @@ export const catalog = defineCatalog(schema, {
     submit_request: {
       params: CreateRequestInputSchema,
       // The prompt leaves out an action's params, so they are spelled out here.
-      description: `File a work request with the company. Use it on the Button of a request form. Params: { title: string, details: string, team: string, priority: string }, each read from the form with $state. Title and details are required, and nothing else is saved: use only these fields, or join extra ones into details with $template. The Form shows the outcome itself, so do not add an Alert for it. Team is one of ${TEAMS.map((team) => `"${team}"`).join(', ')}. Priority is one of ${priorities}.`,
+      description: `File a work request with the company. Use it on the Button of a request form. Params: { title: string, details: string, team: string, priority: string }, each read from the form with $state. Title and details are required, and a form can ask for more: add each extra field as one more param, named by its label, such as "Contact email": { "$state": "/form/email" }. Extra params are added to the details, so never join fields with $template. The Form shows the outcome itself, so do not add an Alert for it. Team is one of ${TEAMS.map((team) => `"${team}"`).join(', ')}. Priority is one of ${priorities}.`,
     },
   },
 });

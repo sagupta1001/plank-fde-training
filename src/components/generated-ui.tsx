@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { Spec } from '@json-render/core';
-import { flattenToPointers } from '@json-render/core/store-utils';
+import type { Spec, StateModel } from '@json-render/core';
 import {
   ActionProvider,
   createStateStore,
@@ -60,6 +59,8 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { catalog } from '@/lib/catalog';
+import { mergeState } from '@/lib/merge-state';
+import { safeSpec } from '@/lib/safe-spec';
 import { submitRequest, type Submission } from '@/lib/submit-request';
 import { cn } from '@/lib/utils';
 
@@ -253,6 +254,9 @@ function CheckboxField({ props, bindings }: Context<'Checkbox'>) {
   );
 }
 
+/** A submission in the state, with the values it was made with. */
+type SubmittedValues = Submission & { values?: string };
+
 /** Draws each component of the catalog. tsc fails when one is missing. */
 export const { registry, handlers } = defineRegistry(catalog, {
   components: {
@@ -410,26 +414,39 @@ export const { registry, handlers } = defineRegistry(catalog, {
   },
   actions: {
     submit_request: async (params, setState, state) => {
-      // A second press while the first is on its way would file it twice.
-      const current = state.submission as Submission | undefined;
-      if (current?.status === 'sending') return;
+      // Another press must not file the same values twice, neither while the
+      // first is on its way nor after it.
+      const values = JSON.stringify(params);
+      const last = state.submission as SubmittedValues | undefined;
+      if (last?.status === 'sending') return;
+      if (last?.status === 'filed' && last.values === values) return;
       const report = (submission: Submission) =>
-        setState((previous) => ({ ...previous, submission }));
+        setState((previous) => ({
+          ...previous,
+          submission: { ...submission, values },
+        }));
       report({ status: 'sending' });
       report(await submitRequest(params));
     },
   },
 });
 
+/** The changes to the store that turn one state into the other. */
+function toUpdates(from: StateModel, to: StateModel) {
+  const keys = new Set([...Object.keys(from), ...Object.keys(to)]);
+  // A store path is a JSON Pointer, which escapes these two characters.
+  const toPath = (key: string) =>
+    `/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`;
+  return Object.fromEntries([...keys].map((key) => [toPath(key), to[key]]));
+}
+
 /** Runs the actions. Their handlers need the store, so it sits inside it. */
 function Actions({ children }: { children: React.ReactNode }) {
   const { update, getSnapshot } = useStateStore();
   const [actionHandlers] = useState(() => {
     const setState: SetState = (updater) => {
-      const next = Object.entries(updater(getSnapshot()));
-      update(
-        Object.fromEntries(next.map(([key, value]) => [`/${key}`, value]))
-      );
+      const current = getSnapshot();
+      update(toUpdates(current, updater(current)));
     };
     return handlers(() => setState, getSnapshot);
   });
@@ -443,33 +460,34 @@ export interface GeneratedUIProps {
 }
 
 /** Draws a page that the model wrote, as far as it has arrived. */
-export function GeneratedUI({ spec, streaming }: GeneratedUIProps) {
+export const GeneratedUI = memo(function GeneratedUI({
+  spec,
+  streaming = false,
+}: GeneratedUIProps) {
   const [store] = useState(() => createStateStore({}));
   const copied = useRef<Record<string, unknown>>({});
+  const page = useMemo(() => spec && safeSpec(spec), [spec]);
 
   // The provider's own store misses a patch that changes an array in place, so
-  // this copies the state itself. It copies only the values that changed, to
-  // keep what the user has typed when another part of the page streams in.
+  // this copies the state itself. It keeps what the user has typed when another
+  // part of the page streams in.
   useEffect(() => {
-    const next = flattenToPointers(structuredClone(spec?.state ?? {}));
-    const changes: Record<string, unknown> = {};
-    for (const path of Object.keys(copied.current)) {
-      if (!(path in next)) changes[path] = undefined;
-    }
-    for (const [path, value] of Object.entries(next)) {
-      if (JSON.stringify(value) !== JSON.stringify(copied.current[path])) {
-        changes[path] = value;
-      }
-    }
+    const next = structuredClone(spec?.state ?? {});
+    const merged = mergeState(store.getSnapshot(), copied.current, next);
     copied.current = next;
-    store.update(changes);
+    store.update(toUpdates(store.getSnapshot(), merged as StateModel));
   }, [spec, store]);
+
+  // The outcome belongs to the form as it was before this edit.
+  useEffect(() => {
+    if (streaming) store.set('/submission', undefined);
+  }, [streaming, store]);
 
   return (
     <JSONUIProvider registry={registry} store={store}>
       <Actions>
-        <Renderer spec={spec} registry={registry} loading={streaming} />
+        <Renderer spec={page} registry={registry} loading={streaming} />
       </Actions>
     </JSONUIProvider>
   );
-}
+});

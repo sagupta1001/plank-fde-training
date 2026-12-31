@@ -116,10 +116,15 @@ const CountSchema = z.object({
   count: z.number(),
 });
 
+/** Caps what one request can add to the cost of every generated page. */
+const MAX_TITLE = 200;
+const MAX_TEAM = 100;
+const MAX_TEAMS = 20;
+
 export type RequestSummary = {
   total: number;
   byStatus: Record<WorkRequest['status'], number>;
-  /** Only the teams that have requests, the busiest first. */
+  /** The teams that have requests, busiest first. The smallest are joined. */
   byTeam: Record<string, number>;
   byPriority: Record<WorkRequest['priority'], number>;
   /** The 10 latest, without their details, which can be long. */
@@ -146,8 +151,8 @@ export async function requestSummary(): Promise<RequestSummary> {
     byPriority: { Low: 0, Medium: 0, High: 0 },
     latest: latest.map(({ id, title, team, priority, status, createdAt }) => ({
       id,
-      title,
-      team,
+      title: title.slice(0, MAX_TITLE),
+      team: team.slice(0, MAX_TEAM),
       priority,
       status,
       createdAt,
@@ -156,8 +161,11 @@ export async function requestSummary(): Promise<RequestSummary> {
   for (const row of rows) {
     const { status, team, priority, count } = CountSchema.parse(row);
     if (status) summary.byStatus[status] = count;
-    else if (team !== null) summary.byTeam[team] = count;
-    else if (priority) summary.byPriority[priority] = count;
+    else if (team !== null) {
+      const known = Object.keys(summary.byTeam).length < MAX_TEAMS;
+      const name = known ? team.slice(0, MAX_TEAM) : 'Other teams';
+      summary.byTeam[name] = (summary.byTeam[name] ?? 0) + count;
+    } else if (priority) summary.byPriority[priority] = count;
     else summary.total = count;
   }
   return summary;

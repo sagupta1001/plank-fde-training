@@ -17,14 +17,20 @@ const PATCHES = [
   '{"op":"add","path":"/elements/page","value":{"type":"Page","props":{"title":"Requests","description":null},"children":[]}}\n',
 ];
 
+/** The line that marks a complete page. */
+const END = '{"__meta":"usage"}\n';
+
 /** A fake model that answers with the 2 patches. */
-function mockModel() {
+function mockModel(
+  finish: 'stop' | 'length' = 'stop',
+  deltas: string[] = PATCHES
+) {
   const model = new MockLanguageModelV4({
     doStream: async () => ({
       stream: simulateReadableStream({
         chunks: [
           { type: 'text-start', id: 't' },
-          ...PATCHES.map((delta) => ({
+          ...deltas.map((delta) => ({
             type: 'text-delta' as const,
             id: 't',
             delta,
@@ -32,7 +38,7 @@ function mockModel() {
           { type: 'text-end', id: 't' },
           {
             type: 'finish',
-            finishReason: { unified: 'stop', raw: undefined },
+            finishReason: { unified: finish, raw: undefined },
             usage: {
               inputTokens: {
                 total: 3,
@@ -66,8 +72,8 @@ async function promptFor(body: unknown) {
   const response = await post(body);
   expect(response.status).toBe(200);
   await response.text();
-  const [system, user] = model.doStreamCalls[0].prompt;
-  return { instructions: String(system.content), user };
+  const [catalog, data, user] = model.doStreamCalls[0].prompt;
+  return { instructions: `${catalog.content}\n${data.content}`, user };
 }
 
 beforeEach(async () => {
@@ -84,7 +90,40 @@ describe('POST /api/generate', () => {
     const response = await post({ prompt: 'A dashboard' });
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/plain');
+    expect(await response.text()).toBe(PATCHES.join('') + END);
+  });
+
+  it('leaves out the last line when the page was cut off', async () => {
+    mockModel('length');
+    const response = await post({ prompt: 'A dashboard' });
     expect(await response.text()).toBe(PATCHES.join(''));
+  });
+
+  it('inserts into a list of the page without losing an item', async () => {
+    // The patch arrives in pieces, and without a line break at its end.
+    mockModel('stop', [
+      '{"op":"add","path":"/elements/a/chi',
+      'ldren/0","value":"new"}',
+    ]);
+    const response = await post({
+      prompt: 'Add one',
+      currentSpec: {
+        root: 'a',
+        elements: { a: { type: 'Form', props: {}, children: ['old'] } },
+      },
+    });
+    expect(await response.text()).toBe(
+      '{"op":"replace","path":"/elements/a/children","value":["new","old"]}\n' +
+        END
+    );
+  });
+
+  it('accepts an edit of a page whose element has no props', async () => {
+    const { instructions } = await promptFor({
+      prompt: 'Fix it',
+      currentSpec: { root: 'a', elements: { a: { type: 'Text' } } },
+    });
+    expect(instructions).toContain('"type":"Text","props":{}');
   });
 
   it('puts the catalog and the live numbers in the instructions', async () => {
@@ -139,7 +178,20 @@ describe('POST /api/generate', () => {
     ['a blank prompt', { prompt: '  ' }, 400],
     ['a broken spec', { prompt: 'x', currentSpec: { root: 1 } }, 400],
     ['invalid JSON', '{', 400],
-    ['a body that is too large', { prompt: 'x'.repeat(200_001) }, 413],
+    ['a body that is too large', { prompt: 'x'.repeat(410_001) }, 413],
+    [
+      'a page that is too large',
+      {
+        prompt: 'x',
+        currentSpec: {
+          root: 'a',
+          elements: {
+            a: { type: 'Text', props: { text: 'x'.repeat(200_000) } },
+          },
+        },
+      },
+      413,
+    ],
   ])('refuses %s', async (_, body, status) => {
     const response = await post(body);
     expect(response.status).toBe(status);

@@ -49,6 +49,31 @@ describe('submitRequest', () => {
     });
   });
 
+  it('adds other fields to the details, without the empty ones', async () => {
+    const fetch = stubFetch(() => Response.json({ request }, { status: 201 }));
+    await submitRequest({
+      title: 'x',
+      details: null,
+      'Contact email': 'ann@example.com',
+      Phone: '',
+      Urgent: true,
+    });
+    expect(JSON.parse(String(fetch.mock.calls[0][1].body)).details).toBe(
+      'Contact email: ann@example.com\nUrgent: Yes'
+    );
+  });
+
+  it('warns that a request without an answer may be filed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', async () => {
+      throw new DOMException('Timed out', 'TimeoutError');
+    });
+    expect(await submitRequest({ title: 'x', details: 'x' })).toMatchObject({
+      status: 'failed',
+      message: expect.stringContaining('may have been filed'),
+    });
+  });
+
   it('names the required fields that are empty, and posts nothing', async () => {
     const fetch = stubFetch(() => Response.json({}));
     expect(await submitRequest({ title: null })).toEqual({

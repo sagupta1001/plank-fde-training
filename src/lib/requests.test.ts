@@ -151,6 +151,20 @@ describe('requestSummary', () => {
     expect(latest[0]).not.toHaveProperty('details');
   });
 
+  it('caps the text that goes to the model', async () => {
+    for (let n = 0; n < 22; n++) {
+      await createRequest({
+        title: 'x'.repeat(5000),
+        details: 'x',
+        team: `${n}`.padEnd(5000, 'x'),
+      });
+    }
+    const { byTeam, latest } = await requestSummary();
+    expect(Object.keys(byTeam)).toHaveLength(21);
+    expect(byTeam['Other teams']).toBe(2);
+    expect(JSON.stringify({ byTeam, latest }).length).toBeLessThan(10_000);
+  });
+
   it('is all zeros when there are no requests', async () => {
     expect(await requestSummary()).toEqual({
       total: 0,
