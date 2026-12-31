@@ -6,17 +6,18 @@ const navLinks = [
   { href: '/chat', label: 'Chat' },
   { href: '/requests', label: 'Requests' },
   { href: '/policies', label: 'Policies' },
+  { href: '/dashboards', label: 'Dashboards' },
   { href: '/admin', label: 'Admin' },
 ];
 
 export function Header() {
   return (
     <header className="border-b">
-      <Container className="flex h-14 items-center justify-between">
+      <Container className="flex h-14 items-center justify-between gap-4">
         <Link href="/" className="font-semibold tracking-tight">
           WorkBot
         </Link>
-        <nav className="flex items-center gap-1">
+        <nav className="flex min-w-0 items-center gap-1 overflow-x-auto">
           {navLinks.map(({ href, label }) => (
             <Link
               key={href}

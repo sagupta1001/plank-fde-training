@@ -25,10 +25,20 @@ export const CreateRequestInputSchema = RequestSchema.omit({
   id: true,
   status: true,
   createdAt: true,
-}).partial({
-  team: true,
-  priority: true,
-});
+})
+  .extend({
+    // Both are sent to the model with every generated page. Only new requests
+    // are limited, so that longer ones from before can still be read.
+    title: RequestSchema.shape.title.max(200, 'Title is too long'),
+    team: RequestSchema.shape.team
+      .unwrap()
+      .max(100, 'Team is too long')
+      .default('General'),
+  })
+  .partial({
+    team: true,
+    priority: true,
+  });
 
 export type CreateRequestInput = z.infer<typeof CreateRequestInputSchema>;
 

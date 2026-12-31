@@ -5,6 +5,7 @@ import {
   getRequest,
   listRequests,
   listNewestRequests,
+  requestSummary,
   updateRequest,
 } from './requests';
 
@@ -112,6 +113,66 @@ describe('listNewestRequests', () => {
       financeDone,
     ]);
     expect(await ids({ team: 'operations' })).toEqual([]);
+  });
+});
+
+describe('requestSummary', () => {
+  it('counts the requests by status, team and priority', async () => {
+    const add = (
+      team: string,
+      priority: 'Low' | 'High',
+      status: 'Open' | 'Done'
+    ) => createRequest({ title: 'x', details: 'x', team, priority }, status);
+    await add('finance', 'High', 'Open');
+    await add('support', 'Low', 'Open');
+    await add('support', 'High', 'Done');
+
+    const summary = await requestSummary();
+    expect(summary).toMatchObject({
+      total: 3,
+      byStatus: { Open: 2, 'In Progress': 0, Done: 1 },
+      byPriority: { Low: 1, Medium: 0, High: 2 },
+    });
+    expect(Object.entries(summary.byTeam)).toEqual([
+      ['support', 2],
+      ['finance', 1],
+    ]);
+  });
+
+  it('holds the 10 latest requests, newest first, without details', async () => {
+    for (let n = 1; n <= 11; n++) {
+      await createRequest({ title: `Request ${n}`, details: 'Long text' });
+    }
+    const { total, latest } = await requestSummary();
+    expect(total).toBe(11);
+    expect(latest.map(({ title }) => title)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `Request ${11 - i}`)
+    );
+    expect(latest[0]).not.toHaveProperty('details');
+  });
+
+  it('caps the text that goes to the model', async () => {
+    for (let n = 0; n < 22; n++) {
+      await createRequest({
+        title: 'x'.repeat(5000),
+        details: 'x',
+        team: `${n}`.padEnd(5000, 'x'),
+      });
+    }
+    const { byTeam, latest } = await requestSummary();
+    expect(Object.keys(byTeam)).toHaveLength(21);
+    expect(byTeam['Other teams']).toBe(2);
+    expect(JSON.stringify({ byTeam, latest }).length).toBeLessThan(10_000);
+  });
+
+  it('is all zeros when there are no requests', async () => {
+    expect(await requestSummary()).toEqual({
+      total: 0,
+      byStatus: { Open: 0, 'In Progress': 0, Done: 0 },
+      byTeam: {},
+      byPriority: { Low: 0, Medium: 0, High: 0 },
+      latest: [],
+    });
   });
 });
 
