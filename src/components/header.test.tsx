@@ -32,5 +32,9 @@ describe('Header', () => {
       'href',
       '/admin'
     );
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
+      'href',
+      '/settings'
+    );
   });
 });

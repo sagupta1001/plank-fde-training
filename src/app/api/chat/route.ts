@@ -7,16 +7,26 @@ import {
   safeValidateUIMessages,
   streamText,
   toUIMessageStream,
+  type UIMessage,
 } from 'ai';
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import type { ZodIssue } from 'zod';
 import { chatModel, chatTools } from '@/lib/chat';
 import { settle } from '@/lib/chat-history';
+import { compact, summaryNote, withoutReasoning } from '@/lib/context';
 import { createLinks } from '@/lib/links';
+import {
+  extractMemories,
+  listMemories,
+  memoryNote,
+  remember,
+  type Memory,
+} from '@/lib/memory';
 import { MAX_ROUNDS } from '@/lib/providers';
 import { allowMessage } from '@/lib/rate-limit';
 import { SYSTEM_PROMPT } from '@/lib/system-prompt';
 import { createTools } from '@/lib/tools';
+import { visitorId } from '@/lib/visitor';
 import {
   ChatRequestSchema,
   ErrorResponseSchema,
@@ -36,7 +46,17 @@ function jsonError(error: string, status: number, issues?: ZodIssue[]) {
   });
 }
 
+/** What a message says, without its tool calls and reasoning. */
+function textOf(message?: UIMessage): string {
+  const parts = message?.parts ?? [];
+  return parts
+    .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+    .join('\n')
+    .trim();
+}
+
 export async function POST(req: Request) {
+  const startedAt = new Date();
   const contentType = req.headers.get('content-type');
   if (contentType?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     return jsonError('Unsupported Media Type: expected application/json', 415);
@@ -68,13 +88,17 @@ export async function POST(req: Request) {
 
   // Vercel sets this header itself, so a visitor cannot choose the address.
   const address = req.headers.get('x-forwarded-for')?.split(',')[0].trim();
+  // Without an ID there is no memory: a shared one would mix strangers' facts.
+  const visitor = await visitorId();
+  let known: Memory[];
   try {
     if (!(await allowMessage(address || 'unknown'))) {
       return jsonError(LIMIT_ERROR, 429);
     }
+    known = visitor ? await listMemories(visitor) : [];
   } catch (error) {
     // Without the count, nothing would limit the cost.
-    console.error('Could not count a chat message:', error);
+    console.error('Could not prepare a chat reply:', error);
     return jsonError('Database unreachable', 503);
   }
 
@@ -93,10 +117,18 @@ export async function POST(req: Request) {
     }
   }
 
+  const { kept, summary } = await compact(
+    chatModel('small'),
+    withoutReasoning(messages.data),
+    { signal: req.signal }
+  );
+
   const result = streamText({
     model: chatModel(),
-    instructions: SYSTEM_PROMPT,
-    messages: await convertToModelMessages(messages.data, { tools }),
+    instructions: [SYSTEM_PROMPT, memoryNote(known), summaryNote(summary)]
+      .filter(Boolean)
+      .join('\n\n'),
+    messages: await convertToModelMessages(kept, { tools }),
     tools,
     stopWhen: isStepCount(MAX_ROUNDS),
     // As in the terminal, the last round must be an answer.
@@ -108,6 +140,10 @@ export async function POST(req: Request) {
     abortSignal: req.signal,
   });
 
+  const question = textOf(
+    messages.data.findLast(({ role }) => role === 'user')
+  );
+
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({
       stream: result.stream,
@@ -117,6 +153,21 @@ export async function POST(req: Request) {
         part.type === 'finish'
           ? { finishReason: part.finishReason }
           : undefined,
+      onEnd: ({ responseMessage, outcome }) => {
+        if (!visitor || !question || outcome.status !== 'completed') return;
+        const exchange = { user: question, assistant: textOf(responseMessage) };
+        // Once the reply is out, so that the visitor does not wait for it.
+        after(async () => {
+          try {
+            const model = chatModel('small');
+            const memories = await extractMemories(model, exchange, known);
+            await remember(visitor, memories, startedAt);
+          } catch (error) {
+            // The reply already went out, so a lost memory affects nothing else.
+            console.error('Could not store memories:', error);
+          }
+        });
+      },
     }),
   });
 }

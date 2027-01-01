@@ -18,16 +18,21 @@ const providers = [
   },
 ];
 
-/** The model that answers in the web chat, from CHAT_PROVIDER and CHAT_MODEL. */
-export function chatModel({
-  provider: name = env.CHAT_PROVIDER || 'anthropic',
-  model = env.CHAT_MODEL,
-}: { provider?: string; model?: string } = {}): Exclude<LanguageModel, string> {
+/**
+ * The model that answers in the web chat, from CHAT_PROVIDER and CHAT_MODEL.
+ * 'small' is the small model of the same provider, for work behind the scenes.
+ */
+export function chatModel(
+  choice: 'small' | { provider?: string; model?: string } = {}
+): Exclude<LanguageModel, string> {
+  const { provider: name = env.CHAT_PROVIDER || 'anthropic', model } =
+    choice === 'small' ? {} : { model: env.CHAT_MODEL, ...choice };
   const provider = providers.find((each) => each.name === name);
   if (!provider) {
     const names = providers.map((each) => each.name).join(' or ');
     throw new Error(`CHAT_PROVIDER must be ${names}, not ${name}`);
   }
+  if (choice === 'small') return provider.adapter(provider.small.id);
   return provider.adapter(model || provider.models[0].id);
 }
 

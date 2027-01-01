@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
-import { cookies } from 'next/headers';
 import { after, connection } from 'next/server';
 import { Suspense } from 'react';
 import { env } from './env';
+import { visitorId } from './visitor';
 
 const DEFAULT_HOST = 'https://us.i.posthog.com';
 const TIMEOUT_MS = 10_000;
@@ -27,6 +28,14 @@ export type AnalyticsEvent =
  */
 export type AnalyticsProperties = Record<string, string | undefined>;
 
+/**
+ * The cookie opens the visitor's memories, so PostHog gets only a hash of it.
+ * The ID is random, which makes the hash impossible to reverse.
+ */
+function analyticsId(visitor: string): string {
+  return createHash('sha256').update(visitor).digest('hex');
+}
+
 async function send(
   apiKey: string,
   visitor: string,
@@ -42,7 +51,7 @@ async function send(
       body: JSON.stringify({
         api_key: apiKey,
         event,
-        distinct_id: visitor,
+        distinct_id: analyticsId(visitor),
         timestamp,
         properties: {
           ...properties,
@@ -75,7 +84,7 @@ export async function track(
   // Read before after(), where a Server Component can't read cookies, and
   // before the key is checked, so that a build without a key doesn't prerender
   // the page as one that never tracks.
-  const visitor = (await cookies()).get('visitor')?.value;
+  const visitor = await visitorId();
   const apiKey = env.POSTHOG_KEY;
   if (!apiKey || !visitor) return;
 

@@ -27,4 +27,19 @@ export const schema: readonly string[] = [
     count integer NOT NULL,
     expires_at timestamptz NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS memories (
+    visitor text NOT NULL,
+    kind text NOT NULL,
+    text text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (visitor, text)
+  )`,
+  `ALTER TABLE memories ADD COLUMN IF NOT EXISTS
+    id uuid NOT NULL DEFAULT gen_random_uuid()`,
+  // The first memories knew only facts and preferences.
+  `UPDATE memories SET kind = 'entity' WHERE kind = 'fact'`,
+  `CREATE TABLE IF NOT EXISTS memory_resets (
+    visitor text PRIMARY KEY,
+    reset_at timestamptz NOT NULL
+  )`,
 ];

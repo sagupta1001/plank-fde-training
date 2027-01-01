@@ -207,6 +207,8 @@ describe('databaseServer', () => {
     const [content] = contents;
     expect('text' in content && JSON.parse(content.text)).toEqual([
       { name: 'chat_usage', type: 'BASE TABLE' },
+      { name: 'memories', type: 'BASE TABLE' },
+      { name: 'memory_resets', type: 'BASE TABLE' },
       { name: 'notes', type: 'BASE TABLE' },
       { name: 'requests', type: 'BASE TABLE' },
     ]);
