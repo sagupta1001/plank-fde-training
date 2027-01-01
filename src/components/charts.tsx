@@ -1,3 +1,5 @@
+import { SLICE_COLORS, type SliceColor } from '@/lib/catalog';
+
 export type ChartPoint = { label: string; value: number };
 
 export interface ChartProps {
@@ -5,14 +7,28 @@ export interface ChartProps {
   data: ChartPoint[];
 }
 
-/** Told apart by colour-blind readers in this order, on light and dark. */
-const SLICE_COLORS = [
-  'text-[#257de0] dark:text-[#338ced]',
-  'text-[#f47230] dark:text-[#e76624]',
-  'text-[#00b894] dark:text-[#00a888]',
-  'text-[#f2a600] dark:text-[#d28e05]',
-  'text-[#ee7fac] dark:text-[#e24d8b]',
-];
+export type Slice = ChartPoint & { color?: SliceColor | null };
+
+export interface PieChartProps {
+  title?: string | null;
+  data: Slice[];
+}
+
+/** More slices than this are hard to compare, so the last ones are joined. */
+const MAX_SLICES = 5;
+
+/** Neighbours in this order are told apart by colour-blind readers. */
+const COLOR_CLASSES: Record<SliceColor, string> = {
+  blue: 'text-[#257de0] dark:text-[#338ced]',
+  orange: 'text-[#f47230] dark:text-[#e76624]',
+  teal: 'text-[#00b894] dark:text-[#00a888]',
+  yellow: 'text-[#f2a600] dark:text-[#d28e05]',
+  pink: 'text-[#ee7fac] dark:text-[#e24d8b]',
+  green: 'text-[#008a17] dark:text-[#0aac23]',
+  purple: 'text-[#6a4ce2] dark:text-[#9887ef]',
+  red: 'text-[#ec4647] dark:text-[#eb6263]',
+  gray: 'text-neutral-400 dark:text-neutral-500',
+};
 
 const format = (value: number) => value.toLocaleString('en-US');
 
@@ -130,17 +146,33 @@ export function LineChart({ title, data }: ChartProps) {
   );
 }
 
-/** Joins the last slices when there are more than there are colours. */
-function toSlices(data: ChartPoint[]): ChartPoint[] {
-  if (data.length <= SLICE_COLORS.length) return data;
-  const kept = SLICE_COLORS.length - 1;
+function joinLast(data: Slice[]): Slice[] {
+  if (data.length <= MAX_SLICES) return data;
+  const kept = MAX_SLICES - 1;
   const rest = data.slice(kept).reduce((sum, { value }) => sum + value, 0);
   return [...data.slice(0, kept), { label: 'Other', value: rest }];
 }
 
-export function PieChart({ title, data }: ChartProps) {
-  const slices = toSlices(
-    data.map(({ label, value }) => ({ label, value: Math.max(0, value) }))
+/**
+ * Gives each slice without a color the one of its position, so that it keeps
+ * it when another slice changes. If that slice took it, it gets a spare one.
+ */
+function withColors(slices: Slice[]) {
+  const chosen = slices.map(({ color }) =>
+    color && Object.hasOwn(COLOR_CLASSES, color) ? color : null
+  );
+  const isFree = (color: SliceColor) => !chosen.includes(color);
+  const spare = SLICE_COLORS.slice(slices.length).filter(isFree);
+  return slices.map((slice, index) => {
+    const own = SLICE_COLORS[index];
+    const fallback = isFree(own) ? own : (spare.shift() ?? 'gray');
+    return { ...slice, color: chosen[index] ?? fallback };
+  });
+}
+
+export function PieChart({ title, data }: PieChartProps) {
+  const slices = withColors(
+    joinLast(data.map((each) => ({ ...each, value: Math.max(0, each.value) })))
   );
   const total = slices.reduce((sum, { value }) => sum + value, 0);
   const share = (value: number) => (total ? (value / total) * 100 : 0);
@@ -154,7 +186,7 @@ export function PieChart({ title, data }: ChartProps) {
           aria-hidden="true"
           className="size-36 shrink-0 -rotate-90"
         >
-          {slices.map(({ value }, index) => {
+          {slices.map(({ value, color }, index) => {
             const start = slices
               .slice(0, index)
               .reduce((sum, slice) => sum + share(slice.value), 0);
@@ -173,17 +205,17 @@ export function PieChart({ title, data }: ChartProps) {
                 strokeWidth={15.9155}
                 strokeDasharray={`${length} ${100 - length}`}
                 strokeDashoffset={-start}
-                className={SLICE_COLORS[index]}
+                className={COLOR_CLASSES[color]}
               />
             );
           })}
         </svg>
         <ul className="grid min-w-40 flex-1 gap-2">
-          {slices.map(({ label, value }, index) => (
+          {slices.map(({ label, value, color }, index) => (
             <li key={index} className="flex items-center gap-2">
               <span
                 aria-hidden="true"
-                className={`size-2.5 shrink-0 rounded-xs bg-current ${SLICE_COLORS[index]}`}
+                className={`size-2.5 shrink-0 rounded-xs bg-current ${COLOR_CLASSES[color]}`}
               />
               <span className="text-muted-foreground">{label}</span>
               <span className="ml-auto tabular-nums">

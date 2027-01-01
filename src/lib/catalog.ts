@@ -21,6 +21,21 @@ const TONE_GUIDE =
 
 const ChartPoint = z.object({ label: z.string(), value: z.number() });
 
+/** The colors a slice can take. Without a choice, they are used in this order. */
+export const SLICE_COLORS = [
+  'blue',
+  'orange',
+  'teal',
+  'yellow',
+  'pink',
+  'green',
+  'purple',
+  'red',
+  'gray',
+] as const;
+
+export type SliceColor = (typeof SLICE_COLORS)[number];
+
 const Option = z.object({ value: z.string(), label: z.string() });
 
 const priorities = Object.entries(PRIORITY_LABELS)
@@ -151,10 +166,15 @@ export const catalog = defineCatalog(schema, {
     PieChart: {
       props: z.object({
         title: z.string().nullable(),
-        data: z.array(ChartPoint.extend({ value: z.number().min(0) })),
+        data: z.array(
+          ChartPoint.extend({
+            value: z.number().min(0),
+            color: z.enum(SLICE_COLORS).nullable(),
+          })
+        ),
       }),
       description:
-        'Shows the shares of one whole, with 2 to 5 slices. Values are amounts of 0 or more, not percentages. For more categories, use BarChart.',
+        'Shows the shares of one whole, with 2 to 5 slices. Values are amounts of 0 or more, not percentages. For more categories, use BarChart. Leave each color null, which gives every slice its own, unless the user asks for a color. To change one, set the color of that slice and keep the rest.',
     },
     Timeline: {
       props: z.object({

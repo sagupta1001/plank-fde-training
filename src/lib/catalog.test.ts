@@ -49,6 +49,10 @@ describe('catalog', () => {
     expect(catalog.prompt()).toContain('- Grid: { columns: 2 | 3 | 4 }');
   });
 
+  it('names the colors of a slice in the prompt', () => {
+    expect(catalog.prompt()).toMatch(/^- PieChart: .*color\?: "blue" \| /m);
+  });
+
   it('has no optional props, so the model sends every one', () => {
     for (const [name, { props }] of Object.entries(catalog.data.components)) {
       const { properties, required } = z.toJSONSchema(props);

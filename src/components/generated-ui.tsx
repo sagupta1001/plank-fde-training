@@ -99,8 +99,8 @@ function list<Item>(value: Item[] | null | undefined): Item[] {
   return Array.isArray(value) ? value.filter((item) => item != null) : [];
 }
 
-const points = (data: ChartPoint[] | null | undefined) =>
-  list(data).map(({ label, value }) => ({ label, value: Number(value) || 0 }));
+const points = <Point extends ChartPoint>(data: Point[] | null | undefined) =>
+  list(data).map((point) => ({ ...point, value: Number(point.value) || 0 }));
 
 /** The box that Card and Form share. */
 function Box({
