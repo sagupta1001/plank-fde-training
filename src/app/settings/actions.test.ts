@@ -18,6 +18,7 @@ beforeEach(async () => {
   vi.mocked(refresh).mockReset();
   vi.mocked(visitorId).mockReset().mockResolvedValue('ana');
   await query('DELETE FROM memories');
+  await query('DELETE FROM memory_resets');
   for (const visitor of ['ana', 'ben']) {
     await remember(visitor, [
       { kind: 'preference', text: 'One.' },

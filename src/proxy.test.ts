@@ -23,13 +23,16 @@ describe('proxy', () => {
     );
   });
 
-  it('keeps the ID of a returning visitor', () => {
+  it('keeps and renews the ID of a returning visitor', () => {
     const response = proxy(
       new NextRequest('https://workbot.test/', {
         headers: { cookie: 'visitor=known' },
       })
     );
-    expect(response.cookies.has('visitor')).toBe(false);
+    expect(response.cookies.get('visitor')).toMatchObject({
+      value: 'known',
+      maxAge: 60 * 60 * 24 * 365,
+    });
   });
 
   it.each([

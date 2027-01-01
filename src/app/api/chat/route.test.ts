@@ -5,7 +5,7 @@ import { after } from 'next/server';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatModel } from '@/lib/chat';
 import { closeDatabase, query } from '@/lib/db';
-import { listMemories, remember } from '@/lib/memory';
+import { forgetAll, listMemories, remember } from '@/lib/memory';
 import { allowMessage } from '@/lib/rate-limit';
 import { SYSTEM_PROMPT } from '@/lib/system-prompt';
 import { visitorId } from '@/lib/visitor';
@@ -98,6 +98,7 @@ beforeEach(async () => {
   vi.mocked(after).mockReset();
   await query('DELETE FROM chat_usage');
   await query('DELETE FROM memories');
+  await query('DELETE FROM memory_resets');
 });
 
 afterAll(closeDatabase);
@@ -238,6 +239,29 @@ describe('POST /api/chat', () => {
         errorText: expect.stringContaining('private address'),
       })
     );
+  });
+
+  it('leaves out earlier reasoning, which a new memory would invalidate', async () => {
+    const model = useModel([answer('Hi')]);
+    const response = await post({
+      id: 'c1',
+      messages: [
+        user('Hi'),
+        {
+          id: 'm2',
+          role: 'assistant',
+          parts: [
+            { type: 'reasoning', text: 'THOUGHT' },
+            { type: 'text', text: 'Hello' },
+          ],
+        },
+        { ...user('Again'), id: 'm3' },
+      ],
+    });
+    await response.text();
+    const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
+    expect(prompt).toContain('Hello');
+    expect(prompt).not.toContain('THOUGHT');
   });
 
   it('says why the reply ended', async () => {
@@ -422,6 +446,16 @@ describe('memory', () => {
     expect(await query('SELECT visitor FROM memories')).toHaveLength(1);
   });
 
+  it('keeps nothing once the visitor has asked to forget everything', async () => {
+    vi.mocked(visitorId).mockResolvedValue('ana');
+    useModels(JSON.stringify({ memories: [finance] }));
+    const response = await post({ id: 'c1', messages: [user('Hi')] });
+    await response.text();
+    await forgetAll('ana');
+    await (vi.mocked(after).mock.calls[0][0] as () => Promise<void>)();
+    expect(await listMemories('ana')).toEqual([]);
+  });
+
   it('only logs when the extraction fails', async () => {
     vi.mocked(visitorId).mockResolvedValue('ana');
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -448,13 +482,8 @@ describe('a conversation over the budget', () => {
           id: 'm2',
           role: 'assistant',
           parts: [
-            {
-              type: 'tool-read_url',
-              toolCallId: 'page',
-              state: 'output-available',
-              input: { url: 'https://example.com/' },
-              output: `PAGE ${'x'.repeat(100_000)}`,
-            },
+            { type: 'reasoning', text: 'THOUGHT' },
+            { type: 'text', text: `${'x'.repeat(100_000)} PAGE` },
           ],
         },
         { ...user('What was I planning?'), id: 'm3' },

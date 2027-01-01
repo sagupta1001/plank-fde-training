@@ -26,7 +26,7 @@ export default function SettingsPage() {
         </h2>
         <p className="mt-1 mb-6 text-sm text-muted-foreground">
           What WorkBot has learned about you from your conversations. It uses
-          this to answer better, and forgets anything you ask it to.
+          this to answer better. Use the buttons to make it forget.
         </p>
         <Suspense
           fallback={

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { after } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +7,8 @@ import { env } from './env';
 
 vi.mock('next/headers', () => ({ cookies: vi.fn() }));
 vi.mock('next/server', () => ({ after: vi.fn(), connection: vi.fn() }));
+
+const HASH = createHash('sha256').update('visitor-1').digest('hex');
 
 const properties = { requestId: 'request-1', team: 'finance' };
 
@@ -53,7 +56,8 @@ describe('track', () => {
     expect(JSON.parse(String(init?.body))).toEqual({
       api_key: 'phc_test',
       event: 'request_submitted',
-      distinct_id: 'visitor-1',
+      // The SHA-256 of visitor-1, because the ID itself opens the memories.
+      distinct_id: HASH,
       timestamp: expect.any(String),
       properties: {
         ...properties,

@@ -13,7 +13,7 @@ import { after, NextResponse } from 'next/server';
 import type { ZodIssue } from 'zod';
 import { chatModel, chatTools } from '@/lib/chat';
 import { settle } from '@/lib/chat-history';
-import { compact, summaryNote } from '@/lib/context';
+import { compact, summaryNote, withoutReasoning } from '@/lib/context';
 import { createLinks } from '@/lib/links';
 import {
   extractMemories,
@@ -56,6 +56,7 @@ function textOf(message?: UIMessage): string {
 }
 
 export async function POST(req: Request) {
+  const startedAt = new Date();
   const contentType = req.headers.get('content-type');
   if (contentType?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     return jsonError('Unsupported Media Type: expected application/json', 415);
@@ -116,7 +117,11 @@ export async function POST(req: Request) {
     }
   }
 
-  const { kept, summary } = await compact(chatModel('small'), messages.data);
+  const { kept, summary } = await compact(
+    chatModel('small'),
+    withoutReasoning(messages.data),
+    { signal: req.signal }
+  );
 
   const result = streamText({
     model: chatModel(),
@@ -156,7 +161,7 @@ export async function POST(req: Request) {
           try {
             const model = chatModel('small');
             const memories = await extractMemories(model, exchange, known);
-            await remember(visitor, memories);
+            await remember(visitor, memories, startedAt);
           } catch (error) {
             // The reply already went out, so a lost memory affects nothing else.
             console.error('Could not store memories:', error);

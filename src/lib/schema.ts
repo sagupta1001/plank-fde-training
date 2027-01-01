@@ -38,4 +38,8 @@ export const schema: readonly string[] = [
     id uuid NOT NULL DEFAULT gen_random_uuid()`,
   // The first memories knew only facts and preferences.
   `UPDATE memories SET kind = 'entity' WHERE kind = 'fact'`,
+  `CREATE TABLE IF NOT EXISTS memory_resets (
+    visitor text PRIMARY KEY,
+    reset_at timestamptz NOT NULL
+  )`,
 ];

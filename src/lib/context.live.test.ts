@@ -27,3 +27,28 @@ it('summarizes 3 messages with the small model', async () => {
   // It is asked for under 150, and small models count loosely.
   expect(summary.split(/\s+/).length).toBeLessThan(200);
 });
+
+it('does not call a shortened page empty', async () => {
+  const summary = await summarize(chatModel('small'), [
+    message('user', 'What does this page say about Porto?'),
+    {
+      id: 'page',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'tool-read_url',
+          toolCallId: 'page',
+          state: 'output-available',
+          input: { url: 'https://en.wikipedia.org/wiki/Porto' },
+          output: `Porto - Wikipedia\nMain menu\nContents\n${'Navigation link\n'.repeat(100)}Porto is a city.`,
+        },
+        { type: 'text', text: 'Porto is the second city of Portugal.' },
+      ],
+    },
+  ]);
+  console.log(summary);
+  expect(summary).toContain('second');
+  expect(summary).not.toMatch(
+    /empty|no article|only navigation|cut off|incomplete|unverified|not confirmed/i
+  );
+});

@@ -100,7 +100,7 @@ export function posthogServer(api: PostHogApi): McpServer {
           .string()
           .min(1)
           .optional()
-          .describe('A distinct_id: the value of the visitor cookie'),
+          .describe('A distinct_id: a hash of the visitor cookie'),
         after: z.iso
           .datetime({ offset: true })
           .optional()

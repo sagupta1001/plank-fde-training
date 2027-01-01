@@ -102,10 +102,35 @@ describe('fitContext', () => {
     expect(fitContext(messages, 10).kept).toEqual([messages[0], messages[2]]);
   });
 
-  it('drops a large tool result', () => {
+  it('cuts a large tool result before it drops the reply', () => {
     const page = pageRead('x'.repeat(100_000));
-    const messages = [user('Read it'), page, user('And now?')];
-    expect(fitContext(messages).dropped).toEqual([page]);
+    const withAnswer = {
+      ...page,
+      parts: [...page.parts, { type: 'text' as const, text: 'The answer.' }],
+    };
+    const messages = [user('Hi'), user('Read it'), withAnswer, user('Shorter')];
+    const { kept, dropped } = fitContext(messages);
+    expect(dropped).toEqual([]);
+    expect(kept).toHaveLength(4);
+    expect(sizeOf(kept[2])).toBeLessThan(500);
+    expect(JSON.stringify(kept[2])).toContain('The answer.');
+    expect(JSON.stringify(kept[2])).toContain('The full result was longer');
+  });
+
+  it('keeps the question that a retried reply belongs to', () => {
+    const question = user('The question');
+    const partial = pageRead('x'.repeat(100_000));
+    const messages = [user('Hi'), reply('Hello'), question, partial];
+    expect(fitContext(messages).kept).toEqual([messages[0], question, partial]);
+  });
+
+  it('leaves room for replies about a long first message', () => {
+    const messages = [
+      user(`Document ${'x'.repeat(100_000)}`),
+      reply(long('points')),
+      user('Rewrite the third point'),
+    ];
+    expect(fitContext(messages)).toEqual({ kept: messages, dropped: [] });
   });
 });
 
@@ -120,7 +145,8 @@ describe('summarize', () => {
     expect(prompt).toContain('https://example.com/prices');
     expect(prompt).toContain('The price is 42 euros.');
     expect(prompt).not.toContain('END');
-    expect(prompt.length).toBeLessThan(700);
+    expect(prompt).toContain('The full result was longer');
+    expect(prompt.length).toBeLessThan(800);
   });
 
   it('keeps the newest part of a long transcript, and says so', async () => {
@@ -152,7 +178,7 @@ describe('compact', () => {
 
   it('summarizes only what was dropped', async () => {
     const model = modelSaying('A summary.');
-    expect(await compact(model, messages, 250)).toEqual({
+    expect(await compact(model, messages, { budget: 250 })).toEqual({
       kept: [messages[0], messages[2]],
       summary: 'A summary.',
     });
@@ -160,9 +186,20 @@ describe('compact', () => {
     expect(promptOf(model)).not.toMatch(/first|latest/);
   });
 
+  it('passes Stop on to the summary', async () => {
+    const model = modelSaying('A summary.');
+    await compact(model, messages, {
+      budget: 250,
+      signal: AbortSignal.abort(),
+    });
+    expect(model.doGenerateCalls[0].abortSignal?.aborted).toBe(true);
+  });
+
   it('says that messages are missing when the summary fails', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { kept, summary } = await compact(modelSaying(''), messages, 250);
+    const { kept, summary } = await compact(modelSaying(''), messages, {
+      budget: 250,
+    });
     expect(kept).toEqual([messages[0], messages[2]]);
     expect(summary).toContain('could not be summarized');
     expect(log).toHaveBeenCalledOnce();

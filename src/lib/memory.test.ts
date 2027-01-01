@@ -27,6 +27,7 @@ const listMemories = async (visitor: string) =>
 
 beforeEach(async () => {
   await query('DELETE FROM memories');
+  await query('DELETE FROM memory_resets');
 });
 
 afterAll(closeDatabase);
@@ -56,6 +57,29 @@ describe('the memories table', () => {
     await remember('ana', [finance]);
     await remember('ana', [{ ...finance, kind: 'preference' }]);
     expect(await listMemories('ana')).toEqual([finance]);
+  });
+
+  it('makes a memory that is stored again the newest', async () => {
+    await query(
+      `INSERT INTO memories (visitor, kind, text, created_at) VALUES
+         ('ana', 'preference', 'Short.', '2026-01-01'),
+         ('ana', 'preference', 'Detailed.', '2026-01-02')`
+    );
+    await remember('ana', [{ kind: 'preference', text: 'Short.' }]);
+    const texts = (await listMemories('ana')).map(({ text }) => text);
+    expect(texts).toEqual(['Detailed.', 'Short.']);
+  });
+
+  it('stores nothing from before everything was forgotten', async () => {
+    const before = new Date(Date.now() - 1_000);
+    await forgetAll('ana');
+    await remember('ana', [finance], before);
+    await remember('ben', [finance], before);
+    expect(await listMemories('ana')).toEqual([]);
+    expect(await listMemories('ben')).toEqual([finance]);
+
+    await remember('ana', [short], new Date(Date.now() + 1_000));
+    expect(await listMemories('ana')).toEqual([short]);
   });
 
   it('stores a memory on one line', async () => {
@@ -155,9 +179,12 @@ describe('extractMemories', () => {
     expect(await extractMemories(modelReturning([]), exchange, [])).toEqual([]);
   });
 
-  it('refuses more than 3', async () => {
-    await expect(
-      extractMemories(modelReturning(Array(4).fill(finance)), exchange, [])
-    ).rejects.toThrow();
+  it('keeps the first 3 that are valid', async () => {
+    const memories = ['x'.repeat(501), 'A.', 'B.', 'C.', 'D.'].map((text) => ({
+      kind: 'entity',
+      text,
+    }));
+    const kept = await extractMemories(modelReturning(memories), exchange, []);
+    expect(kept.map(({ text }) => text)).toEqual(['A.', 'B.', 'C.']);
   });
 });

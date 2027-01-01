@@ -4,12 +4,11 @@ const ONE_YEAR_IN_SECONDS = 60 * 60 * 24 * 365;
 
 /**
  * Gives each visitor a random ID, so that analytics can link the steps one
- * visitor takes without knowing who they are.
+ * visitor takes without knowing who they are, and WorkBot can remember them.
+ * Each visit renews the cookie, so that only an unused one expires.
  */
 export function proxy(request: NextRequest) {
-  if (request.cookies.has('visitor')) return NextResponse.next();
-
-  const visitor = crypto.randomUUID();
+  const visitor = request.cookies.get('visitor')?.value || crypto.randomUUID();
   // Also added to this request, so that the first page can already read it.
   request.cookies.set('visitor', visitor);
   const response = NextResponse.next({ request: { headers: request.headers } });

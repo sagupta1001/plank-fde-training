@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import { after, connection } from 'next/server';
 import { Suspense } from 'react';
@@ -27,6 +28,14 @@ export type AnalyticsEvent =
  */
 export type AnalyticsProperties = Record<string, string | undefined>;
 
+/**
+ * The cookie opens the visitor's memories, so PostHog gets only a hash of it.
+ * The ID is random, which makes the hash impossible to reverse.
+ */
+function analyticsId(visitor: string): string {
+  return createHash('sha256').update(visitor).digest('hex');
+}
+
 async function send(
   apiKey: string,
   visitor: string,
@@ -42,7 +51,7 @@ async function send(
       body: JSON.stringify({
         api_key: apiKey,
         event,
-        distinct_id: visitor,
+        distinct_id: analyticsId(visitor),
         timestamp,
         properties: {
           ...properties,
