@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { chatModel, chatTools } from './chat';
+import { env } from './env';
 import { anthropic, openai } from './providers';
 import { createTools, tool } from './tools';
 
@@ -20,6 +21,19 @@ describe('chatModel', () => {
       'claude-haiku-5-5'
     );
   });
+
+  it.each([anthropic(), openai()])(
+    'uses the small model of $name, whatever CHAT_MODEL says',
+    ({ name, small }) => {
+      const { CHAT_PROVIDER, CHAT_MODEL } = env;
+      Object.assign(env, { CHAT_PROVIDER: name, CHAT_MODEL: 'other' });
+      try {
+        expect(chatModel('small').modelId).toBe(small.id);
+      } finally {
+        Object.assign(env, { CHAT_PROVIDER, CHAT_MODEL });
+      }
+    }
+  );
 
   it('refuses an unknown provider', () => {
     expect(() => chatModel({ provider: 'other' })).toThrow(

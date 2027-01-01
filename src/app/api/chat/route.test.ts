@@ -1,17 +1,26 @@
 // @vitest-environment node
 import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
+import { after } from 'next/server';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatModel } from '@/lib/chat';
 import { closeDatabase, query } from '@/lib/db';
+import { listMemories, remember } from '@/lib/memory';
 import { allowMessage } from '@/lib/rate-limit';
 import { SYSTEM_PROMPT } from '@/lib/system-prompt';
+import { visitorId } from '@/lib/visitor';
 import { POST } from './route';
 import { ErrorResponseSchema, LIMIT_ERROR, TOO_LONG_ERROR } from './types';
 
 vi.mock('@/lib/chat', async (original) => ({
   ...(await original<typeof import('@/lib/chat')>()),
   chatModel: vi.fn(),
+}));
+
+vi.mock('@/lib/visitor', () => ({ visitorId: vi.fn() }));
+vi.mock('next/server', async (original) => ({
+  ...(await original<typeof import('next/server')>()),
+  after: vi.fn(),
 }));
 
 type StreamResult = Awaited<ReturnType<MockLanguageModelV4['doStream']>>;
@@ -85,7 +94,10 @@ async function readChunks(response: Response) {
 
 beforeEach(async () => {
   vi.mocked(chatModel).mockReset();
+  vi.mocked(visitorId).mockReset();
+  vi.mocked(after).mockReset();
   await query('DELETE FROM chat_usage');
+  await query('DELETE FROM memories');
 });
 
 afterAll(closeDatabase);
@@ -323,5 +335,141 @@ describe('POST /api/chat', () => {
   it('refuses a body that is not JSON with a 415', async () => {
     const response = await post('Hi', 'text/plain');
     expect(response.status).toBe(415);
+  });
+});
+
+/** Mocks the model that replies and the small one. */
+function useModels(smallReply: string) {
+  const large = new MockLanguageModelV4({
+    doStream: async () => answer('Hello, Finance.'),
+  });
+  const small = new MockLanguageModelV4({
+    doGenerate: {
+      content: [{ type: 'text', text: smallReply }],
+      finishReason: { unified: 'stop', raw: undefined },
+      usage: {
+        inputTokens: {
+          total: 3,
+          noCache: 3,
+          cacheRead: undefined,
+          cacheWrite: undefined,
+        },
+        outputTokens: { total: 5, text: 5, reasoning: undefined },
+      },
+      warnings: [],
+    },
+  });
+  vi.mocked(chatModel).mockImplementation((choice) =>
+    choice === 'small' ? small : large
+  );
+  return { large, small };
+}
+
+describe('memory', () => {
+  const finance = {
+    kind: 'entity' as const,
+    text: 'The person works in Finance.',
+  };
+
+  /** Sends a message, reads the reply, then runs what was left for after(). */
+  async function converse(text: string) {
+    const response = await post({ id: 'c1', messages: [user(text)] });
+    expect(response.status).toBe(200);
+    await response.text();
+    for (const [task] of vi.mocked(after).mock.calls.splice(0)) {
+      await (task as () => Promise<void>)();
+    }
+  }
+
+  const systemPrompt = (model: MockLanguageModelV4, call: number) =>
+    model.doStreamCalls[call].prompt[0].content;
+
+  it('knows in the next conversation what it learned in this one', async () => {
+    vi.mocked(visitorId).mockResolvedValue('ana');
+    const { large, small } = useModels(JSON.stringify({ memories: [finance] }));
+
+    await converse('I work in Finance.');
+    expect(systemPrompt(large, 0)).toBe(SYSTEM_PROMPT);
+    expect(small.doGenerateCalls[0].prompt[1]).toMatchObject({
+      content: [
+        {
+          text: JSON.stringify({
+            user: 'I work in Finance.',
+            assistant: 'Hello, Finance.',
+          }),
+        },
+      ],
+    });
+    expect(await listMemories('ana')).toMatchObject([finance]);
+
+    await converse('Hi again');
+    expect(systemPrompt(large, 1)).toContain(SYSTEM_PROMPT);
+    expect(systemPrompt(large, 1)).toContain(finance.text);
+    expect(small.doGenerateCalls[1].prompt[0].content).toContain(finance.text);
+
+    vi.mocked(visitorId).mockResolvedValue('ben');
+    await converse('Hi');
+    expect(systemPrompt(large, 2)).toBe(SYSTEM_PROMPT);
+  });
+
+  it('reads and keeps nothing for a caller without an ID', async () => {
+    await remember('undefined', [finance]);
+    const { large, small } = useModels(JSON.stringify({ memories: [finance] }));
+    await converse('I work in Finance.');
+
+    expect(systemPrompt(large, 0)).toBe(SYSTEM_PROMPT);
+    expect(small.doGenerateCalls).toHaveLength(0);
+    expect(await query('SELECT visitor FROM memories')).toHaveLength(1);
+  });
+
+  it('only logs when the extraction fails', async () => {
+    vi.mocked(visitorId).mockResolvedValue('ana');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    useModels(JSON.stringify({ unexpected: true }));
+    await converse('I work in Finance.');
+
+    expect(log).toHaveBeenCalledWith(
+      'Could not store memories:',
+      expect.any(Error)
+    );
+    expect(await listMemories('ana')).toEqual([]);
+    log.mockRestore();
+  });
+});
+
+describe('a conversation over the budget', () => {
+  it('sends the first and recent messages, with a summary of the rest', async () => {
+    const { large, small } = useModels('They read a long page.');
+    const response = await post({
+      id: 'c1',
+      messages: [
+        user('I am planning the Lisbon move.'),
+        {
+          id: 'm2',
+          role: 'assistant',
+          parts: [
+            {
+              type: 'tool-read_url',
+              toolCallId: 'page',
+              state: 'output-available',
+              input: { url: 'https://example.com/' },
+              output: `PAGE ${'x'.repeat(100_000)}`,
+            },
+          ],
+        },
+        { ...user('What was I planning?'), id: 'm3' },
+      ],
+    });
+    expect(response.status).toBe(200);
+    await response.text();
+
+    expect(JSON.stringify(small.doGenerateCalls[0].prompt)).toContain('PAGE');
+    const [system, ...sent] = large.doStreamCalls[0].prompt;
+    expect(system.content).toContain(
+      'Earlier in this conversation: They read a long page.'
+    );
+    expect(JSON.stringify(sent)).toContain('I am planning the Lisbon move.');
+    expect(JSON.stringify(sent)).toContain('What was I planning?');
+    expect(JSON.stringify(sent)).not.toContain('PAGE');
   });
 });

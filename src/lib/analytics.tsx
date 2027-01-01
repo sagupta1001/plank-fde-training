@@ -1,8 +1,8 @@
 import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
-import { cookies } from 'next/headers';
 import { after, connection } from 'next/server';
 import { Suspense } from 'react';
 import { env } from './env';
+import { visitorId } from './visitor';
 
 const DEFAULT_HOST = 'https://us.i.posthog.com';
 const TIMEOUT_MS = 10_000;
@@ -75,7 +75,7 @@ export async function track(
   // Read before after(), where a Server Component can't read cookies, and
   // before the key is checked, so that a build without a key doesn't prerender
   // the page as one that never tracks.
-  const visitor = (await cookies()).get('visitor')?.value;
+  const visitor = await visitorId();
   const apiKey = env.POSTHOG_KEY;
   if (!apiKey || !visitor) return;
 
